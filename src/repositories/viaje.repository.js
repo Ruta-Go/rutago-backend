@@ -178,6 +178,17 @@ exports.obtenerEnCursoPorPasajero = async (pasajeroId) => {
   });
 };
 
+exports.obtenerActivoPorVehiculo = async (vehiculoId) => {
+  return await Viaje.findOne({
+    where: {
+      vehiculoId,
+      estadoId: [ESTADOS_VIAJE.ACEPTADO, ESTADOS_VIAJE.EN_CURSO],
+    },
+    attributes: ["id"],
+    order: [["createdAt", "DESC"]],
+  });
+};
+
 exports.obtenerPorConductorYHorario = async (
   conductorId,
   horarioId,

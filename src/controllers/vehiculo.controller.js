@@ -1,13 +1,5 @@
 const vehiculoService = require("../services/vehiculo.service");
-const entidadRepository = require("../repositories/entidad.repository");
-const vehiculoRepository = require("../repositories/vehiculo.repository");
-const tiempoReal = require("../services/tiempo-real.service");
-const { Viaje } = require("../models");
-const { ROLES } = require("../config/roles");
-const { ESTADOS_VIAJE } = require("../config/estados");
 const vehiculoDto = require("../dtos/vehiculo.dto");
-const { responderError } = require("../middlewares/error.middleware");
-
 
 exports.obtenerTodos = async (req, res) => {
   const { paginaActual, registrosPorPagina, q, estadoId, sortBy, sortOrder } =
@@ -45,36 +37,6 @@ exports.actualizarUbicacion = async (req, res) => {
     req.params.id,
     req.body,
   );
-  // El viaje activo se busca sólo para saber a qué sala de pasajeros
-  // notificar. La propiedad y el permiso ya los validó el middleware.
-  let viajeActivo = null;
-  try {
-    viajeActivo = await Viaje.findOne({
-      where: {
-        vehiculoId: req.params.id,
-        estadoId: [ESTADOS_VIAJE.ACEPTADO, ESTADOS_VIAJE.EN_CURSO],
-      },
-      attributes: ["id"],
-      order: [["createdAt", "DESC"]],
-    });
-    tiempoReal.publicarUbicacion(
-      req.params.id,
-      {
-        latitud: Number(req.body.latitud),
-        longitud: Number(req.body.longitud),
-        estadoId: Number(req.body.estadoId),
-        velocidadActual:
-          req.body.velocidadActual === undefined
-            ? null
-            : Number(req.body.velocidadActual),
-        ultimaActualizacion: vehiculo.ultimaActualizacion,
-      },
-      viajeActivo?.id || null,
-    );
-  } catch (error) {
-    console.warn("[vehiculos] no se pudo difundir la ubicación:", error.message);
-  }
-
   res.json({
     success: true,
     message: "Ubicación actualizada",
@@ -83,15 +45,7 @@ exports.actualizarUbicacion = async (req, res) => {
 };
 
 exports.crearVehiculo = async (req, res) => {
-  const datos = req.body;
-  if (req.usuario.rolId === ROLES.ENTIDAD) {
-    const entidad = await entidadRepository.obtenerPorUsuario(req.usuario.id);
-    if (!entidad) {
-      return responderError(res, 400, "No tienes un perfil de entidad.");
-    }
-    datos.entidadId = entidad.id;
-  }
-  const vehiculo = await vehiculoService.crearVehiculo(datos);
+  const vehiculo = await vehiculoService.crearVehiculo(req.body);
   res.status(201).json({
     success: true,
     message: "Vehículo creado",
@@ -100,16 +54,6 @@ exports.crearVehiculo = async (req, res) => {
 };
 
 exports.actualizarVehiculo = async (req, res) => {
-  if (req.usuario.rolId === ROLES.ENTIDAD) {
-    const entidad = await entidadRepository.obtenerPorUsuario(req.usuario.id);
-    if (!entidad) {
-      return responderError(res, 400, "No tienes un perfil de entidad.");
-    }
-    const vehiculo = await vehiculoRepository.obtenerPorId(req.params.id);
-    if (vehiculo.entidadId !== entidad.id) {
-      return responderError(res, 403, "No puedes modificar vehículos de otra entidad.");
-    }
-  }
   const datos = req.body;
   const vehiculo = await vehiculoService.actualizarVehiculo(
     req.params.id,
@@ -123,16 +67,6 @@ exports.actualizarVehiculo = async (req, res) => {
 };
 
 exports.eliminarVehiculo = async (req, res) => {
-  if (req.usuario.rolId === ROLES.ENTIDAD) {
-    const entidad = await entidadRepository.obtenerPorUsuario(req.usuario.id);
-    if (!entidad) {
-      return responderError(res, 400, "No tienes un perfil de entidad.");
-    }
-    const vehiculo = await vehiculoRepository.obtenerPorId(req.params.id);
-    if (vehiculo.entidadId !== entidad.id) {
-      return responderError(res, 403, "No puedes eliminar vehículos de otra entidad.");
-    }
-  }
   await vehiculoService.eliminarVehiculo(req.params.id);
   res.json({ success: true, message: "Vehículo eliminado" });
 };

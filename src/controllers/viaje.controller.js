@@ -1,6 +1,7 @@
 const viajeService = require("../services/viaje.service");
 const notificacionService = require("../services/notificacion.service");
 const viajeDto = require("../dtos/viaje.dto");
+const { ESTADOS_VIAJE } = require("../config/estados");
 const { conContexto } = require("../middlewares/error.middleware");
 
 /** La notificación es secundaria al cambio principal: nunca lo deshace. */
@@ -101,7 +102,7 @@ exports.aceptarViaje = async (req, res) => {
   try {
     const viaje = await viajeService.actualizarEstado(
       req.params.id,
-      2,
+      ESTADOS_VIAJE.ACEPTADO,
       req.usuario.id,
       req.body?.vehiculoId,
     );
@@ -109,7 +110,7 @@ exports.aceptarViaje = async (req, res) => {
       () =>
         notificacionService.notificarCambioEstadoViaje(
           viaje,
-          2,
+          ESTADOS_VIAJE.ACEPTADO,
           req.usuario.id,
         ),
       "viaje aceptado",
@@ -127,12 +128,12 @@ exports.aceptarViaje = async (req, res) => {
 };
 
 exports.iniciarViaje = async (req, res) => {
-  const viaje = await viajeService.actualizarEstado(req.params.id, 3);
+  const viaje = await viajeService.actualizarEstado(req.params.id, ESTADOS_VIAJE.EN_CURSO);
   await avisar(
     () =>
       notificacionService.notificarCambioEstadoViaje(
         viaje,
-        3,
+        ESTADOS_VIAJE.EN_CURSO,
         req.usuario.id,
       ),
     "viaje iniciado",
@@ -145,12 +146,12 @@ exports.iniciarViaje = async (req, res) => {
 };
 
 exports.finalizarViaje = async (req, res) => {
-  const viaje = await viajeService.actualizarEstado(req.params.id, 4);
+  const viaje = await viajeService.actualizarEstado(req.params.id, ESTADOS_VIAJE.FINALIZADO);
   await avisar(
     () =>
       notificacionService.notificarCambioEstadoViaje(
         viaje,
-        4,
+        ESTADOS_VIAJE.FINALIZADO,
         req.usuario.id,
       ),
     "viaje finalizado",
@@ -163,12 +164,12 @@ exports.finalizarViaje = async (req, res) => {
 };
 
 exports.cancelarViaje = async (req, res) => {
-  const viaje = await viajeService.actualizarEstado(req.params.id, 5);
+  const viaje = await viajeService.actualizarEstado(req.params.id, ESTADOS_VIAJE.CANCELADO);
   await avisar(
     () =>
       notificacionService.notificarCambioEstadoViaje(
         viaje,
-        5,
+        ESTADOS_VIAJE.CANCELADO,
         req.usuario.id,
       ),
     "viaje cancelado",
