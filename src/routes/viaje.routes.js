@@ -186,7 +186,12 @@ router.get(
   viajeController.obtenerDisponiblesPasajero,
 );
 
-router.get("/:id", authMiddleware.verificarToken, viajeController.obtenerPorId);
+router.get(
+  "/:id",
+  authMiddleware.verificarToken,
+  ownership.viajeVisible,
+  viajeController.obtenerPorId,
+);
 
 /**
  * @swagger
