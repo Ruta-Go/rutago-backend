@@ -1,4 +1,5 @@
 const entidadRepository = require("../repositories/entidad.repository");
+const usuarioRepository = require("../repositories/usuario.repository");
 const usuarioService = require("./usuario.service");
 const { ROLES, NOMBRES_ROL } = require("../config/roles");
 const {
@@ -88,17 +89,17 @@ exports.eliminar = async (id) => {
   return await entidadRepository.eliminar(id);
 };
 
-exports.crearConUsuario = async (datos) => {
-  const { datosUsuario, datosPerfil } = datos;
-
-  const nuevoUsuario = await usuarioService.crearConRol(datosUsuario, ROLES.ENTIDAD);
-
-  const entidad = await entidadRepository.crearEntidad({
-    usuarioId: nuevoUsuario.id,
-    razonSocial: datosPerfil.razonSocial,
-    nit: datosPerfil.nit,
-    telefonoContacto: datosPerfil.telefonoContacto,
+exports.crearConUsuario = async ({ datosUsuario, datosPerfil }) =>
+  usuarioRepository.enTransaccion(async (transaction) => {
+    const nuevoUsuario = await usuarioService.crearConRol(datosUsuario, ROLES.ENTIDAD, { transaction });
+    const entidad = await entidadRepository.crearEntidad(
+      {
+        usuarioId: nuevoUsuario.id,
+        razonSocial: datosPerfil.razonSocial,
+        nit: datosPerfil.nit,
+        telefonoContacto: datosPerfil.telefonoContacto,
+      },
+      { transaction },
+    );
+    return { usuario: nuevoUsuario, entidad };
   });
-
-  return { usuario: nuevoUsuario, entidad };
-};

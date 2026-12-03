@@ -21,8 +21,8 @@ exports.obtenerPorUsuario = async (usuarioId) => {
   });
 };
 
-exports.crear = async (datos) => {
-  return await Pasajero.create(datos);
+exports.crear = async (datos, opciones = {}) => {
+  return await Pasajero.create(datos, opciones);
 };
 
 exports.actualizar = async (id, datos) => {

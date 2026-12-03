@@ -17,8 +17,8 @@ exports.obtenerPorUsuario = async (usuarioId) => {
   });
 };
 
-exports.crearEntidad = async (datos) => {
-  return await Entidad.create(datos);
+exports.crearEntidad = async (datos, opciones = {}) => {
+  return await Entidad.create(datos, opciones);
 };
 
 exports.actualizarEntidad = async (id, datos) => {

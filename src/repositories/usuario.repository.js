@@ -1,4 +1,5 @@
 const {
+  sequelize,
   Usuario,
   Rol,
   Conductor,
@@ -23,8 +24,11 @@ exports.includeUsuario = {
   include: [{ model: Rol, as: "rol", attributes: ["id", "nombreRol"] }],
 };
 
-exports.buscarPorCorreo = async (correo) => {
-  return await Usuario.findOne({ where: { correo } });
+/** Ejecuta `trabajo(transaction)`: si algo falla dentro, no se guarda nada. */
+exports.enTransaccion = (trabajo) => sequelize.transaction(trabajo);
+
+exports.buscarPorCorreo = async (correo, opciones = {}) => {
+  return await Usuario.findOne({ where: { correo }, ...opciones });
 };
 
 exports.buscarPorId = async (id) => {
@@ -78,8 +82,8 @@ exports.buscarTodosConPaginacion = async (
   });
 };
 
-exports.guardarUsuario = async (datosUsuario) => {
-  return await Usuario.create(datosUsuario);
+exports.guardarUsuario = async (datosUsuario, opciones = {}) => {
+  return await Usuario.create(datosUsuario, opciones);
 };
 
 const CAMPOS_ACTUALIZABLES = new Set([

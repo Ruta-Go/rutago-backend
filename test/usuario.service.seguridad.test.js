@@ -22,6 +22,7 @@ const simularModulo = (ruta, exports) => {
 };
 
 simularModulo("../src/repositories/usuario.repository", {
+  enTransaccion: (trabajo) => trabajo({}),
   buscarPorCorreo: async (correo) =>
     estado.usuario && estado.usuario.correo === correo ? estado.usuario : null,
   buscarPorId: async () => estado.usuario,
@@ -43,6 +44,10 @@ simularModulo("../src/repositories/usuario.repository", {
 
 simularModulo("../src/repositories/rol.repository", {
   obtenerPorId: async (id) => ({ id }),
+});
+
+simularModulo("../src/repositories/pasajero.repository", {
+  crear: async (datos) => ({ id: 1, ...datos }),
 });
 
 simularModulo("../src/services/correo.service", {

@@ -12,11 +12,28 @@ const reiniciar = () => {
   STATE.correos = new Set(["usado@rutago.co"]);
   STATE.usuarios = [];
   STATE.perfiles = [];
+  STATE.perfilFalla = false;
+};
+
+/** Simula la transacción: si el trabajo falla, se deshace lo guardado dentro. */
+const enTransaccion = async (trabajo) => {
+  const antes = { usuarios: [...STATE.usuarios], perfiles: [...STATE.perfiles] };
+  const transaction = { id: "tx" };
+  STATE.transaccion = transaction;
+  try {
+    return await trabajo(transaction);
+  } catch (error) {
+    STATE.usuarios = antes.usuarios;
+    STATE.perfiles = antes.perfiles;
+    throw error;
+  }
 };
 
 injectar("../src/repositories/usuario.repository", {
+  enTransaccion,
   buscarPorCorreo: async (correo) => (STATE.correos.has(correo) ? { id: 1 } : null),
-  guardarUsuario: async (datos) => {
+  guardarUsuario: async (datos, opciones = {}) => {
+    assert.equal(opciones.transaction, STATE.transaccion);
     const usuario = { id: 50 + STATE.usuarios.length, ...datos };
     STATE.usuarios.push(usuario);
     return usuario;
@@ -25,7 +42,9 @@ injectar("../src/repositories/usuario.repository", {
 injectar("../src/repositories/rol.repository", {
   obtenerPorId: async (id) => ({ id }),
 });
-const guardarPerfil = (tipo) => async (datos) => {
+const guardarPerfil = (tipo) => async (datos, opciones = {}) => {
+  assert.equal(opciones.transaction, STATE.transaccion);
+  if (STATE.perfilFalla) throw new Error("FALLA_AL_GUARDAR_PERFIL");
   STATE.perfiles.push({ tipo, ...datos });
   return { id: 9, ...datos };
 };
@@ -84,6 +103,16 @@ for (const [tipo, servicio, rolId, datosPerfil] of casos) {
     assert.equal(STATE.usuarios.length, 0);
     assert.equal(STATE.perfiles.length, 0);
   });
+
+  test(`${tipo}: si el perfil falla, el usuario tampoco queda guardado`, async () => {
+    STATE.perfilFalla = true;
+    await assert.rejects(
+      () => servicio.crearConUsuario({ datosUsuario, datosPerfil }),
+      /FALLA_AL_GUARDAR_PERFIL/,
+    );
+    assert.equal(STATE.usuarios.length, 0);
+    assert.equal(STATE.perfiles.length, 0);
+  });
 }
 
 test("el conductor queda disponible si no se indica estado", async () => {
@@ -91,9 +120,21 @@ test("el conductor queda disponible si no se indica estado", async () => {
   assert.equal(STATE.perfiles[0].estadoId, ESTADOS_CONDUCTOR.DISPONIBLE);
 });
 
-test("el registro público siempre crea un pasajero", async () => {
-  await usuarioService.crearUsuario({ ...datosUsuario, rolId: ROLES.ADMIN });
+test("el registro público siempre crea un pasajero con su perfil", async () => {
+  await usuarioService.crearUsuario({ ...datosUsuario, rolId: ROLES.ADMIN, telefono: "300" });
   assert.equal(STATE.usuarios[0].rolId, ROLES.PASAJERO);
+  assert.equal(STATE.perfiles[0].tipo, "pasajero");
+  assert.equal(STATE.perfiles[0].usuarioId, STATE.usuarios[0].id);
+  assert.equal(STATE.perfiles[0].telefono, "300");
+});
+
+test("el registro público no deja un usuario sin perfil si el perfil falla", async () => {
+  STATE.perfilFalla = true;
+  await assert.rejects(
+    () => usuarioService.crearUsuario(datosUsuario),
+    /FALLA_AL_GUARDAR_PERFIL/,
+  );
+  assert.equal(STATE.usuarios.length, 0);
 });
 
 test("los tres esquemas separan los datos de usuario y de perfil", () => {

@@ -30,8 +30,8 @@ exports.obtenerPorUsuario = async (usuarioId) => {
   });
 };
 
-exports.crear = async (datos) => {
-  return await Conductor.create(datos);
+exports.crear = async (datos, opciones = {}) => {
+  return await Conductor.create(datos, opciones);
 };
 
 exports.actualizar = async (id, datos) => {

@@ -1,4 +1,5 @@
 const pasajeroRepository = require("../repositories/pasajero.repository");
+const usuarioRepository = require("../repositories/usuario.repository");
 const usuarioService = require("./usuario.service");
 const { ROLES } = require("../config/roles");
 const {
@@ -92,19 +93,19 @@ exports.eliminar = async (id) => {
   return await pasajeroRepository.eliminar(id);
 };
 
-exports.crearConUsuario = async (datos) => {
-  const { datosUsuario, datosPerfil } = datos;
-
-  const nuevoUsuario = await usuarioService.crearConRol(datosUsuario, ROLES.PASAJERO);
-
-  const pasajero = await pasajeroRepository.crear({
-    usuarioId: nuevoUsuario.id,
-    telefono: datosPerfil.telefono,
-    direccion: datosPerfil.direccion,
-    tipoDocumentoId: datosPerfil.tipoDocumentoId,
-    numeroDocumento: datosPerfil.numeroDocumento,
-    fechaNacimiento: datosPerfil.fechaNacimiento,
+exports.crearConUsuario = async ({ datosUsuario, datosPerfil }) =>
+  usuarioRepository.enTransaccion(async (transaction) => {
+    const nuevoUsuario = await usuarioService.crearConRol(datosUsuario, ROLES.PASAJERO, { transaction });
+    const pasajero = await pasajeroRepository.crear(
+      {
+        usuarioId: nuevoUsuario.id,
+        telefono: datosPerfil.telefono,
+        direccion: datosPerfil.direccion,
+        tipoDocumentoId: datosPerfil.tipoDocumentoId,
+        numeroDocumento: datosPerfil.numeroDocumento,
+        fechaNacimiento: datosPerfil.fechaNacimiento,
+      },
+      { transaction },
+    );
+    return { usuario: nuevoUsuario, pasajero };
   });
-
-  return { usuario: nuevoUsuario, pasajero };
-};

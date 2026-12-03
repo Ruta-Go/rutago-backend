@@ -1,5 +1,6 @@
 const usuarioRepository = require("../repositories/usuario.repository");
 const rolRepository = require("../repositories/rol.repository");
+const pasajeroRepository = require("../repositories/pasajero.repository");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const { ROLES } = require("../config/roles");
@@ -25,31 +26,51 @@ const soloCamposPermitidos = (datos, permitidos) =>
 const hashTokenRecuperacion = (token) =>
   crypto.createHash("sha256").update(token).digest("hex");
 
-/** Crea el usuario con el rol indicado; los services de cada perfil lo usan antes de crear el suyo. */
-exports.crearConRol = async ({ nombres, apellidos, correo, contrasena }, rolId) => {
-  const usuarioExiste = await usuarioRepository.buscarPorCorreo(correo);
+/**
+ * Crea el usuario con el rol indicado; los services de cada perfil lo usan
+ * dentro de su transacción (`opciones.transaction`) antes de crear el perfil.
+ */
+exports.crearConRol = async ({ nombres, apellidos, correo, contrasena }, rolId, opciones = {}) => {
+  const usuarioExiste = await usuarioRepository.buscarPorCorreo(correo, opciones);
   if (usuarioExiste) throw new Error("EL_CORREO_YA_EXISTE");
 
-  return await usuarioRepository.guardarUsuario({
-    nombres,
-    apellidos,
-    correo,
-    contrasena: await encriptar(contrasena),
-    rolId,
-  });
+  return await usuarioRepository.guardarUsuario(
+    {
+      nombres,
+      apellidos,
+      correo,
+      contrasena: await encriptar(contrasena),
+      rolId,
+    },
+    opciones,
+  );
 };
 
-exports.crearUsuario = async (datosUsuario) => {
-  // El servicio también fuerza el rol, incluso si se llama desde otro módulo.
+/** Registro público: siempre crea un pasajero con su perfil, o nada si algo falla. */
+exports.crearUsuario = async (datos) => {
   const rolId = ROLES.PASAJERO;
 
-  const usuarioExiste = await usuarioRepository.buscarPorCorreo(datosUsuario.correo);
+  const usuarioExiste = await usuarioRepository.buscarPorCorreo(datos.correo);
   if (usuarioExiste) throw new Error("EL_CORREO_YA_EXISTE");
 
   const rolExiste = await rolRepository.obtenerPorId(rolId);
   if (!rolExiste) throw new Error("ROL_NO_EXISTE");
 
-  return await exports.crearConRol(datosUsuario, rolId);
+  return await usuarioRepository.enTransaccion(async (transaction) => {
+    const usuario = await exports.crearConRol(datos, rolId, { transaction });
+    await pasajeroRepository.crear(
+      {
+        usuarioId: usuario.id,
+        telefono: datos.telefono,
+        direccion: datos.direccion,
+        tipoDocumentoId: datos.tipoDocumentoId,
+        numeroDocumento: datos.numeroDocumento,
+        fechaNacimiento: datos.fechaNacimiento,
+      },
+      { transaction },
+    );
+    return usuario;
+  });
 };
 
 exports.obtenerTodos = async (
