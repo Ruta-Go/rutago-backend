@@ -105,10 +105,10 @@ exports.actualizarDatos = async (id, datos) => {
   return await usuario.update(cambios);
 };
 
-exports.actualizarRol = async (id, rolId) => {
-  const usuario = await Usuario.findByPk(id);
+exports.actualizarRol = async (id, rolId, opciones = {}) => {
+  const usuario = await Usuario.findByPk(id, opciones);
   if (!usuario) throw new Error("USUARIO_NO_ENCONTRADO");
-  return await usuario.update({ rolId });
+  return await usuario.update({ rolId }, opciones);
 };
 
 exports.eliminarUsuario = async (id) => {

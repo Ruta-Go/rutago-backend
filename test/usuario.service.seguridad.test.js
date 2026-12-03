@@ -9,7 +9,12 @@ const estado = {
   tokenGuardado: null,
   tokenUsuario: null,
   usuario: null,
+  rolCambiado: null,
+  perfilesCreados: [],
+  viajeActivo: { conductor: null, pasajero: null },
 };
+
+const TRANSACCION = { id: "tx" };
 
 const simularModulo = (ruta, exports) => {
   const resolved = require.resolve(ruta);
@@ -22,7 +27,7 @@ const simularModulo = (ruta, exports) => {
 };
 
 simularModulo("../src/repositories/usuario.repository", {
-  enTransaccion: (trabajo) => trabajo({}),
+  enTransaccion: (trabajo) => trabajo(TRANSACCION),
   buscarPorCorreo: async (correo) =>
     estado.usuario && estado.usuario.correo === correo ? estado.usuario : null,
   buscarPorId: async () => estado.usuario,
@@ -34,7 +39,10 @@ simularModulo("../src/repositories/usuario.repository", {
     estado.actualizado = { id, datos };
     return { id, ...datos };
   },
-  actualizarRol: async (id, rolId) => ({ id, rolId }),
+  actualizarRol: async (id, rolId, opciones = {}) => {
+    estado.rolCambiado = { id, rolId, transaction: opciones.transaction };
+    return { id, rolId };
+  },
   actualizarTokenRecuperacion: async (id, token, expira) => {
     estado.tokenGuardado = { id, token, expira };
   },
@@ -46,8 +54,17 @@ simularModulo("../src/repositories/rol.repository", {
   obtenerPorId: async (id) => ({ id }),
 });
 
-simularModulo("../src/repositories/pasajero.repository", {
-  crear: async (datos) => ({ id: 1, ...datos }),
+const crearPerfil = (tipo) => async (datos, opciones = {}) => {
+  estado.perfilesCreados.push({ tipo, ...datos, transaction: opciones.transaction });
+  return { id: 1, ...datos };
+};
+
+simularModulo("../src/repositories/pasajero.repository", { crear: crearPerfil("pasajero") });
+simularModulo("../src/repositories/conductor.repository", { crear: crearPerfil("conductor") });
+simularModulo("../src/repositories/entidad.repository", { crearEntidad: crearPerfil("entidad") });
+simularModulo("../src/repositories/viaje.repository", {
+  obtenerActivoPorConductor: async () => estado.viajeActivo.conductor,
+  obtenerActivoPorPasajero: async () => estado.viajeActivo.pasajero,
 });
 
 simularModulo("../src/services/correo.service", {
@@ -142,4 +159,55 @@ test("cambiar contraseña rechaza la contraseña actual incorrecta", async () =>
       ),
     /CONTRASENA_ACTUAL_INCORRECTA/,
   );
+});
+
+const prepararCambioRol = (usuario) => {
+  estado.usuario = { id: 20, rolId: ROLES.PASAJERO, conductor: null, pasajero: null, entidad: null, ...usuario };
+  estado.rolCambiado = null;
+  estado.perfilesCreados = [];
+  estado.viajeActivo = { conductor: null, pasajero: null };
+};
+
+test("cambiar a conductor crea su perfil vacío y conserva el de pasajero", async () => {
+  prepararCambioRol({ pasajero: { id: 7 } });
+  await service.actualizarRol(20, ROLES.CONDUCTOR);
+  assert.deepEqual(estado.rolCambiado, { id: 20, rolId: ROLES.CONDUCTOR, transaction: TRANSACCION });
+  assert.deepEqual(estado.perfilesCreados, [
+    { tipo: "conductor", usuarioId: 20, transaction: TRANSACCION },
+  ]);
+});
+
+test("cambiar a un rol cuyo perfil ya existe no crea otro", async () => {
+  prepararCambioRol({ rolId: ROLES.CONDUCTOR, conductor: { id: 3 }, pasajero: { id: 7 } });
+  await service.actualizarRol(20, ROLES.PASAJERO);
+  assert.equal(estado.rolCambiado.rolId, ROLES.PASAJERO);
+  assert.equal(estado.perfilesCreados.length, 0);
+});
+
+test("cambiar a administrador no crea perfil", async () => {
+  prepararCambioRol({ pasajero: { id: 7 } });
+  await service.actualizarRol(20, ROLES.ADMIN);
+  assert.equal(estado.rolCambiado.rolId, ROLES.ADMIN);
+  assert.equal(estado.perfilesCreados.length, 0);
+});
+
+test("no cambia el rol de un pasajero con un viaje activo", async () => {
+  prepararCambioRol({ pasajero: { id: 7 } });
+  estado.viajeActivo.pasajero = { id: 1 };
+  await assert.rejects(() => service.actualizarRol(20, ROLES.CONDUCTOR), /USUARIO_EN_VIAJE_ACTIVO/);
+  assert.equal(estado.rolCambiado, null);
+  assert.equal(estado.perfilesCreados.length, 0);
+});
+
+test("no cambia el rol de un conductor con un viaje activo", async () => {
+  prepararCambioRol({ rolId: ROLES.CONDUCTOR, conductor: { id: 3 } });
+  estado.viajeActivo.conductor = { id: 2 };
+  await assert.rejects(() => service.actualizarRol(20, ROLES.PASAJERO), /USUARIO_EN_VIAJE_ACTIVO/);
+  assert.equal(estado.rolCambiado, null);
+});
+
+test("cambiar el rol de un usuario inexistente falla", async () => {
+  prepararCambioRol({});
+  estado.usuario = null;
+  await assert.rejects(() => service.actualizarRol(99, ROLES.CONDUCTOR), /USUARIO_NO_ENCONTRADO/);
 });

@@ -178,6 +178,32 @@ exports.obtenerEnCursoPorPasajero = async (pasajeroId) => {
   });
 };
 
+exports.obtenerActivoPorConductor = async (conductorId) => {
+  return await Viaje.findOne({
+    where: {
+      conductorId,
+      estadoId: [ESTADOS_VIAJE.ACEPTADO, ESTADOS_VIAJE.EN_CURSO],
+    },
+    attributes: ["id"],
+  });
+};
+
+exports.obtenerActivoPorPasajero = async (pasajeroId) => {
+  return await Viaje.findOne({
+    include: [{
+      model: ViajePasajero,
+      as: "pasajeros",
+      where: { pasajeroId },
+      required: true,
+      attributes: [],
+    }],
+    where: {
+      estadoId: [ESTADOS_VIAJE.BUSCANDO, ESTADOS_VIAJE.ACEPTADO, ESTADOS_VIAJE.EN_CURSO],
+    },
+    attributes: ["id"],
+  });
+};
+
 exports.obtenerActivoPorVehiculo = async (vehiculoId) => {
   return await Viaje.findOne({
     where: {

@@ -1,6 +1,9 @@
 const usuarioRepository = require("../repositories/usuario.repository");
 const rolRepository = require("../repositories/rol.repository");
 const pasajeroRepository = require("../repositories/pasajero.repository");
+const conductorRepository = require("../repositories/conductor.repository");
+const entidadRepository = require("../repositories/entidad.repository");
+const viajeRepository = require("../repositories/viaje.repository");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const { ROLES } = require("../config/roles");
@@ -143,10 +146,41 @@ exports.cambiarContrasenaAutenticado = async (
   return true;
 };
 
+/** Roles con perfil propio: dónde viene en el usuario y cómo crearlo vacío. */
+const PERFIL_POR_ROL = {
+  [ROLES.CONDUCTOR]: { campo: "conductor", crear: (datos, opciones) => conductorRepository.crear(datos, opciones) },
+  [ROLES.PASAJERO]: { campo: "pasajero", crear: (datos, opciones) => pasajeroRepository.crear(datos, opciones) },
+  [ROLES.ENTIDAD]: { campo: "entidad", crear: (datos, opciones) => entidadRepository.crearEntidad(datos, opciones) },
+};
+
+const validarSinViajeActivo = async (usuario) => {
+  const enViaje =
+    (usuario.conductor && (await viajeRepository.obtenerActivoPorConductor(usuario.conductor.id))) ||
+    (usuario.pasajero && (await viajeRepository.obtenerActivoPorPasajero(usuario.pasajero.id)));
+  if (enViaje) throw new Error("USUARIO_EN_VIAJE_ACTIVO");
+};
+
+/**
+ * Crea el perfil del rol nuevo si no lo tiene. El perfil anterior se conserva
+ * porque los viajes pasados lo referencian.
+ */
 exports.actualizarRol = async (id, rolId) => {
+  rolId = Number(rolId);
   const rolExiste = await rolRepository.obtenerPorId(rolId);
   if (!rolExiste) throw new Error("ROL_NO_EXISTE");
-  return await usuarioRepository.actualizarRol(id, rolId);
+
+  const usuario = await usuarioRepository.buscarPorId(id);
+  if (!usuario) throw new Error("USUARIO_NO_ENCONTRADO");
+  if (usuario.rolId !== rolId) await validarSinViajeActivo(usuario);
+
+  const perfil = PERFIL_POR_ROL[rolId];
+  await usuarioRepository.enTransaccion(async (transaction) => {
+    await usuarioRepository.actualizarRol(usuario.id, rolId, { transaction });
+    if (perfil && !usuario[perfil.campo]) {
+      await perfil.crear({ usuarioId: usuario.id }, { transaction });
+    }
+  });
+  return await usuarioRepository.buscarPorId(usuario.id);
 };
 
 exports.eliminarUsuario = async (id) => {
