@@ -129,6 +129,20 @@ test("bajarse elimina al pasajero del viaje", async () => {
   assert.deepEqual(llamadas("eliminar"), [[1, 100]]);
 });
 
+for (const estado of ["EN_CURSO", "FINALIZADO", "CANCELADO"]) {
+  test(`no se puede bajar de un viaje ${estado.toLowerCase()}`, async () => {
+    viaje({ estadoId: ESTADOS_VIAJE[estado], pasajeros: [{ pasajeroId: 100 }] });
+    await assert.rejects(() => viajeService.bajarseDeViaje(1, 90), /VIAJE_NO_PERMITE_BAJARSE/);
+    assert.equal(llamadas("eliminar").length, 0);
+  });
+}
+
+test("bajarse de un viaje aceptado libera el cupo", async () => {
+  viaje({ estadoId: ESTADOS_VIAJE.ACEPTADO, pasajeros: [{ pasajeroId: 100 }] });
+  await viajeService.bajarseDeViaje(1, 90);
+  assert.deepEqual(llamadas("eliminar"), [[1, 100]]);
+});
+
 test("crear un viaje rechaza un precio negativo", async () => {
   await assert.rejects(
     () => viajeService.crearViaje({ rutaId: 1, precioEstimado: -5 }),

@@ -66,6 +66,7 @@ const CATALOGO = {
   VIAJE_NO_DISPONIBLE: [400, "El viaje no está disponible para unirse"],
   YA_ES_PASAJERO: [400, "Ya eres pasajero de este viaje"],
   NO_ES_PASAJERO: [400, "No eres pasajero de este viaje"],
+  VIAJE_NO_PERMITE_BAJARSE: [400, "Ya no puedes bajarte de este viaje"],
   VIAJE_SIN_CUPO: [400, "El viaje no tiene cupos disponibles"],
 
   TOKEN_PUSH_OBLIGATORIO: [400, "El token de notificaciones es obligatorio"],

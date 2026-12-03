@@ -28,6 +28,9 @@ const MAPA_VEHICULO = {
 const esTerminal = (estadoId) =>
   estadoId === ESTADOS_VIAJE.FINALIZADO || estadoId === ESTADOS_VIAJE.CANCELADO;
 
+const admiteCambioDePasajeros = (estadoId) =>
+  estadoId === ESTADOS_VIAJE.BUSCANDO || estadoId === ESTADOS_VIAJE.ACEPTADO;
+
 const esPasajeroDe = (viaje, pasajeroId) =>
   (viaje.pasajeros || []).some((vp) => vp.pasajeroId === pasajeroId);
 
@@ -128,12 +131,7 @@ exports.unirseAViaje = async (viajeId, usuarioId) => {
   const { id: pasajeroId } = await obtenerPasajeroOFallar(usuarioId);
   const viaje = await obtenerViajeOFallar(viajeId);
 
-  if (
-    viaje.estadoId !== ESTADOS_VIAJE.BUSCANDO &&
-    viaje.estadoId !== ESTADOS_VIAJE.ACEPTADO
-  ) {
-    throw new Error("VIAJE_NO_DISPONIBLE");
-  }
+  if (!admiteCambioDePasajeros(viaje.estadoId)) throw new Error("VIAJE_NO_DISPONIBLE");
   if (esPasajeroDe(viaje, pasajeroId)) throw new Error("YA_ES_PASAJERO");
 
   const enCurso = await viajeRepository.obtenerEnCursoPorPasajero(pasajeroId);
@@ -152,6 +150,8 @@ exports.bajarseDeViaje = async (viajeId, usuarioId) => {
   const viaje = await obtenerViajeOFallar(viajeId);
 
   if (!esPasajeroDe(viaje, pasajeroId)) throw new Error("NO_ES_PASAJERO");
+  // Bajarse borra la inscripción: una vez iniciado el viaje, eso borraría el historial.
+  if (!admiteCambioDePasajeros(viaje.estadoId)) throw new Error("VIAJE_NO_PERMITE_BAJARSE");
 
   await viajeRepository.eliminarPasajero(viajeId, pasajeroId);
   return await viajeRepository.obtenerPorId(viajeId);
