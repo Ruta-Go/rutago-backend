@@ -1,3 +1,5 @@
+const { STATUS_CODES } = require("http");
+
 /** Códigos que lanzan los services: status HTTP y mensaje para el usuario. */
 const CATALOGO = {
   USUARIO_NO_ENCONTRADO: [404, "Usuario no encontrado"],
@@ -69,6 +71,16 @@ const CATALOGO = {
   TOKEN_PUSH_OBLIGATORIO: [400, "El token de notificaciones es obligatorio"],
 };
 
+/** Forma única de toda respuesta de error (formato tomado de citas-medicas). */
+const responderError = (res, statusCode, message, extra = {}) =>
+  res.status(statusCode).json({
+    success: false,
+    message,
+    statusCode,
+    error: STATUS_CODES[statusCode],
+    ...extra,
+  });
+
 const ERRORES_DE_DATOS = {
   SequelizeUniqueConstraintError: "Ya existe un registro con esos datos",
   SequelizeForeignKeyConstraintError: "El registro está relacionado con otros datos",
@@ -101,18 +113,17 @@ const errorHandler = (err, req, res, next) => {
   const respuesta = resolver(err);
   if (!respuesta) {
     console.error(`[${req.method} ${req.originalUrl}]`, err);
-    return res
-      .status(500)
-      .json({ success: false, message: "Error interno del servidor" });
+    return responderError(res, 500, "Error interno del servidor");
   }
 
   const [status, message] = respuesta;
   if (!CATALOGO[err.message] && !err.respuesta) {
     console.warn(`[${req.method} ${req.originalUrl}] código sin catálogo:`, err.name, err.message);
   }
-  res.status(status).json({ success: false, message });
+  responderError(res, status, message);
 };
 
 module.exports = errorHandler;
 module.exports.conContexto = conContexto;
+module.exports.responderError = responderError;
 module.exports.CATALOGO = CATALOGO;

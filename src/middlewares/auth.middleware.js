@@ -1,9 +1,10 @@
 const jwt = require("jsonwebtoken");
 const config = require("../config");
 const usuarioRepository = require("../repositories/usuario.repository");
+const { responderError } = require("./error.middleware");
 
 const sinToken = (res, message, code = "AUTENTICACION_REQUERIDA") =>
-  res.status(401).json({ success: false, code, message });
+  responderError(res, 401, message, { code });
 
 exports.verificarToken = async (req, res, next) => {
   const authHeader = req.headers["authorization"];

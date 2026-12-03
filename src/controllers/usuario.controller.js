@@ -2,6 +2,7 @@ const usuarioService = require("../services/usuario.service");
 const usuarioDto = require("../dtos/usuario.dto");
 const pasajeroService = require("../services/pasajero.service");
 const { ROLES } = require("../config/roles");
+const { responderError } = require("../middlewares/error.middleware");
 
 
 exports.registrarUsuario = async (req, res) => {
@@ -54,10 +55,7 @@ exports.recuperarContrasena = async (req, res) => {
       )
     ) {
       console.error("No se pudo entregar el correo de recuperación:", error.message);
-      return res.status(503).json({
-        success: false,
-        message: "No se pudo enviar el correo. Intente nuevamente más tarde.",
-      });
+      return responderError(res, 503, "No se pudo enviar el correo. Intente nuevamente más tarde.");
     }
     // Respuesta uniforme para no revelar si el correo existe.
     res.json({
@@ -79,11 +77,7 @@ exports.verificarTokenRecuperacion = async (req, res) => {
       expira: resultado.expira,
     });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      valido: false,
-      message: "El enlace no es válido o ya expiró.",
-    });
+    responderError(res, 400, "El enlace no es válido o ya expiró.", { valido: false });
   }
 };
 
@@ -128,9 +122,7 @@ exports.obtenerPorId = async (req, res) => {
 
 exports.obtenerMiPerfil = async (req, res) => {
   if (!req.usuario || !req.usuario.id) {
-    return res
-      .status(401)
-      .json({ success: false, message: "Usuario no autenticado" });
+    return responderError(res, 401, "Usuario no autenticado");
   }
   const usuario = await usuarioService.obtenerMiPerfil(req.usuario.id);
   res.json({ success: true, data: usuarioDto.RespuestaUsuariosDto(usuario) });

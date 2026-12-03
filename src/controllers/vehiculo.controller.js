@@ -6,6 +6,7 @@ const { Viaje } = require("../models");
 const { ROLES } = require("../config/roles");
 const { ESTADOS_VIAJE } = require("../config/estados");
 const vehiculoDto = require("../dtos/vehiculo.dto");
+const { responderError } = require("../middlewares/error.middleware");
 
 
 exports.obtenerTodos = async (req, res) => {
@@ -86,9 +87,7 @@ exports.crearVehiculo = async (req, res) => {
   if (req.usuario.rolId === ROLES.ENTIDAD) {
     const entidad = await entidadRepository.obtenerPorUsuario(req.usuario.id);
     if (!entidad) {
-      return res
-        .status(400)
-        .json({ success: false, message: "No tienes un perfil de entidad." });
+      return responderError(res, 400, "No tienes un perfil de entidad.");
     }
     datos.entidadId = entidad.id;
   }
@@ -104,16 +103,11 @@ exports.actualizarVehiculo = async (req, res) => {
   if (req.usuario.rolId === ROLES.ENTIDAD) {
     const entidad = await entidadRepository.obtenerPorUsuario(req.usuario.id);
     if (!entidad) {
-      return res
-        .status(400)
-        .json({ success: false, message: "No tienes un perfil de entidad." });
+      return responderError(res, 400, "No tienes un perfil de entidad.");
     }
     const vehiculo = await vehiculoRepository.obtenerPorId(req.params.id);
     if (vehiculo.entidadId !== entidad.id) {
-      return res.status(403).json({
-        success: false,
-        message: "No puedes modificar vehículos de otra entidad.",
-      });
+      return responderError(res, 403, "No puedes modificar vehículos de otra entidad.");
     }
   }
   const datos = req.body;
@@ -132,16 +126,11 @@ exports.eliminarVehiculo = async (req, res) => {
   if (req.usuario.rolId === ROLES.ENTIDAD) {
     const entidad = await entidadRepository.obtenerPorUsuario(req.usuario.id);
     if (!entidad) {
-      return res
-        .status(400)
-        .json({ success: false, message: "No tienes un perfil de entidad." });
+      return responderError(res, 400, "No tienes un perfil de entidad.");
     }
     const vehiculo = await vehiculoRepository.obtenerPorId(req.params.id);
     if (vehiculo.entidadId !== entidad.id) {
-      return res.status(403).json({
-        success: false,
-        message: "No puedes eliminar vehículos de otra entidad.",
-      });
+      return responderError(res, 403, "No puedes eliminar vehículos de otra entidad.");
     }
   }
   await vehiculoService.eliminarVehiculo(req.params.id);

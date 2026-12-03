@@ -36,6 +36,8 @@ test("rechaza con 403 a un rol no permitido", () => {
   assert.deepEqual(r.cuerpo, {
     success: false,
     message: "Requiere permisos de conductor o administrador.",
+    statusCode: 403,
+    error: "Forbidden",
   });
 });
 

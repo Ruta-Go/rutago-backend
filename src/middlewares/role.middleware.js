@@ -1,4 +1,5 @@
 const { ROLES, NOMBRES_ROL } = require("../config/roles");
+const { responderError } = require("./error.middleware");
 
 const enumerar = (nombres) =>
   nombres.length > 1
@@ -13,7 +14,7 @@ const permitirRoles = (...roles) => {
 
   return (req, res, next) => {
     if (req.usuario && roles.includes(req.usuario.rolId)) return next();
-    return res.status(403).json({ success: false, message: mensaje });
+    return responderError(res, 403, mensaje);
   };
 };
 

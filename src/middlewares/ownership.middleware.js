@@ -8,14 +8,15 @@ const {
 } = require("../models");
 const { ROLES } = require("../config/roles");
 const { ESTADOS_VIAJE } = require("../config/estados");
+const { responderError } = require("./error.middleware");
 
 const esAdmin = (req) => req.usuario?.rolId === ROLES.ADMIN;
 
 const denegar = (res, mensaje = "No tienes permiso sobre este recurso.") =>
-  res.status(403).json({ success: false, message: mensaje });
+  responderError(res, 403, mensaje);
 
 const noEncontrado = (res, mensaje = "Recurso no encontrado.") =>
-  res.status(404).json({ success: false, message: mensaje });
+  responderError(res, 404, mensaje);
 
 const conductorDe = (usuarioId) => Conductor.findOne({ where: { usuarioId } });
 const entidadDe = (usuarioId) => Entidad.findOne({ where: { usuarioId } });
