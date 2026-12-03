@@ -18,6 +18,11 @@ injectar("../src/repositories/vehiculo.repository", {
     captura = { id, datos };
     return { id, ...datos };
   },
+  crearVehiculo: async (datos) => {
+    captura = { datos };
+    return { id: 1, ...datos };
+  },
+  obtenerEntidadPorId: async (id) => (Number(id) === 5 ? { id: 5 } : null),
 });
 
 let difusiones = [];
@@ -81,4 +86,38 @@ test("si la difusión falla la ubicación igual queda guardada", async () => {
   } finally {
     console.warn = aviso;
   }
+});
+
+test("editar un vehículo acepta cambiar un solo campo", async () => {
+  await vehiculoService.actualizarVehiculo(9, { color: "Rojo" });
+  assert.deepEqual(captura, { id: 9, datos: { color: "Rojo" } });
+});
+
+test("editar un vehículo rechaza un estado inexistente", async () => {
+  await assert.rejects(
+    () => vehiculoService.actualizarVehiculo(9, { estadoId: 99 }),
+    /ESTADO_VEHICULO_INVALIDO/,
+  );
+});
+
+test("editar un vehículo rechaza una entidad inexistente", async () => {
+  await assert.rejects(
+    () => vehiculoService.actualizarVehiculo(9, { entidadId: 77 }),
+    /ENTIDAD_NO_ENCONTRADA/,
+  );
+});
+
+test("crear un vehículo guarda solo los campos permitidos", async () => {
+  await vehiculoService.crearVehiculo({
+    placa: "ABC-123",
+    marca: "Hyundai",
+    modelo: "Atos",
+    color: "Blanco",
+    capacidadPasajeros: 4,
+    entidadId: 5,
+    estadoId: 1,
+    id: 999,
+  });
+  assert.equal(captura.datos.placa, "ABC-123");
+  assert.equal("id" in captura.datos, false);
 });

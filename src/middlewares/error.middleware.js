@@ -39,11 +39,6 @@ const CATALOGO = {
   CONDUCTOR_SIN_PERFIL: [400, "El conductor no tiene perfil"],
   CONDUCTOR_OCUPADO_EN_HORARIO: [400, "Ya tienes un viaje asignado en ese horario"],
 
-  PLACA_MARCA_MODELO_Y_COLOR_SON_OBLIGATORIOS: [
-    400,
-    "La placa, la marca, el modelo y el color son obligatorios",
-  ],
-  CAPACIDAD_INVALIDA: [400, "La capacidad del vehículo no es válida"],
   ESTADO_VEHICULO_INVALIDO: [400, "El estado del vehículo no es válido"],
 
   NOMBRE_ORIGEN_Y_DESTINO_SON_OBLIGATORIOS: [400, "El nombre, el origen y el destino son obligatorios"],
