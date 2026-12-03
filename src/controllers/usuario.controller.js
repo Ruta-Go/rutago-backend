@@ -149,7 +149,11 @@ exports.cambiarRol = async (req, res) => {
     req.params.id,
     req.body.rolId,
   );
-  res.json({ success: true, message: "Rol actualizado", data: usuario });
+  res.json({
+    success: true,
+    message: "Rol actualizado",
+    data: usuarioDto.RespuestaUsuariosDto(usuario),
+  });
 };
 
 exports.eliminarUsuario = async (req, res) => {

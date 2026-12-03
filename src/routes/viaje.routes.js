@@ -54,7 +54,7 @@ router.get(
   "/",
   authMiddleware.verificarToken,
   roleMiddleware.esAdministrador,
-  validarSchema(require("../schemas/paginacion.schema").paginacion, "query"),
+  validarSchema(viajeSchema.listar, "query"),
   viajeController.obtenerTodos,
 );
 

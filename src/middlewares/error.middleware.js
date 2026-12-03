@@ -39,6 +39,7 @@ const CATALOGO = {
   CONDUCTOR_SIN_PERFIL: [400, "El conductor no tiene perfil"],
   CONDUCTOR_OCUPADO_EN_HORARIO: [400, "Ya tienes un viaje asignado en ese horario"],
   VEHICULO_OCUPADO: [400, "Este vehículo ya está en otro viaje"],
+  USUARIO_EN_VIAJE_ACTIVO: [400, "No se puede cambiar el rol de un usuario con un viaje activo"],
 
   ESTADO_VEHICULO_INVALIDO: [400, "El estado del vehículo no es válido"],
 

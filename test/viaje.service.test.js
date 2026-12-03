@@ -302,3 +302,10 @@ test("cancelar un viaje sin conductor no libera a nadie", async () => {
   await viajeService.actualizarEstado(1, ESTADOS_VIAJE.CANCELADO);
   assert.equal(llamadas("conductorEstado").length, 0);
 });
+
+test("la lista de viajes conserva el filtro por estado", () => {
+  const viajeSchema = require("../src/schemas/viaje.schema");
+  const resultado = viajeSchema.listar.parse({ paginaActual: "2", estadoId: "3", otro: "x" });
+  assert.deepEqual(resultado, { paginaActual: 2, estadoId: 3 });
+  assert.equal(viajeSchema.listar.safeParse({ estadoId: "abc" }).success, false);
+});
