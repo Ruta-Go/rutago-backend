@@ -1,4 +1,5 @@
 const { z } = require("zod");
+const { conUsuario } = require("./usuario.schema");
 
 const crear = z.object({
   usuarioId: z.coerce
@@ -24,35 +25,10 @@ const actualizarPerfilConductor = z.object({
   licenciaConducir: z.string().trim().max(50).optional(),
 });
 
-const crearConUsuario = z
-  .object({
-    nombres: z
-      .string({ required_error: "El nombre es obligatorio" })
-      .trim()
-      .min(2, "El nombre debe tener al menos 2 caracteres")
-      .max(50, "El nombre no puede exceder 50 caracteres"),
-    apellidos: z
-      .string({ required_error: "Los apellidos son obligatorios" })
-      .trim()
-      .min(2, "Los apellidos deben tener al menos 2 caracteres")
-      .max(50, "Los apellidos no pueden exceder 50 caracteres"),
-    correo: z
-      .string({ required_error: "El correo es obligatorio" })
-      .trim()
-      .email("Debe proporcionar un correo electrónico válido")
-      .transform((v) => v.toLowerCase()),
-    contrasena: z
-      .string({ required_error: "La contraseña es obligatoria" })
-      .min(8, "La contraseña debe tener al menos 8 caracteres")
-      .regex(/[A-Za-z]/, "Debe contener al menos una letra")
-      .regex(/[0-9]/, "Debe contener al menos un número"),
-    licenciaConducir: z.string().trim().max(50).optional(),
-    estadoId: z.coerce.number().int().positive().optional(),
-  })
-  .transform(({ nombres, apellidos, correo, contrasena, ...rest }) => ({
-    datosUsuario: { nombres, apellidos, correo, contrasena },
-    datosPerfil: { ...rest },
-  }));
+const crearConUsuario = conUsuario({
+  licenciaConducir: z.string().trim().max(50).optional(),
+  estadoId: z.coerce.number().int().positive().optional(),
+});
 
 const cambiarEstado = z.object({
   estadoId: z.coerce

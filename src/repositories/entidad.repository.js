@@ -1,23 +1,10 @@
 const { Op } = require("sequelize");
-const { Entidad, Usuario, Rol } = require("../models");
-const usuarioAttr = {
-  model: Usuario,
-  as: "usuario",
-  attributes: [
-    "id",
-    "nombres",
-    "apellidos",
-    "correo",
-    "rolId",
-    "createdAt",
-    "updatedAt",
-  ],
-  include: [{ model: Rol, as: "rol", attributes: ["id", "nombreRol"] }],
-};
+const { Entidad, Usuario } = require("../models");
+const { includeUsuario } = require("./usuario.repository");
 
 exports.obtenerPorId = async (id) => {
   const entidad = await Entidad.findByPk(id, {
-    include: [usuarioAttr],
+    include: [includeUsuario],
   });
   if (!entidad) throw new Error("ENTIDAD_NO_ENCONTRADA");
   return entidad;
@@ -26,7 +13,7 @@ exports.obtenerPorId = async (id) => {
 exports.obtenerPorUsuario = async (usuarioId) => {
   return await Entidad.findOne({
     where: { usuarioId },
-    include: [usuarioAttr],
+    include: [includeUsuario],
   });
 };
 
@@ -66,7 +53,7 @@ exports.obtenerTodosConPaginacion = async (
   }
   return await Entidad.findAndCountAll({
     where,
-    include: [usuarioAttr],
+    include: [includeUsuario],
     limit,
     offset,
     order: [[sortBy, sortOrder]],

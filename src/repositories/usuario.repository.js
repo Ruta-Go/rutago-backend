@@ -7,6 +7,22 @@ const {
 } = require("../models");
 const { Op } = require("sequelize");
 
+/** Datos públicos del usuario para incluir dentro de su perfil (conductor, pasajero o entidad). */
+exports.includeUsuario = {
+  model: Usuario,
+  as: "usuario",
+  attributes: [
+    "id",
+    "nombres",
+    "apellidos",
+    "correo",
+    "rolId",
+    "createdAt",
+    "updatedAt",
+  ],
+  include: [{ model: Rol, as: "rol", attributes: ["id", "nombreRol"] }],
+};
+
 exports.buscarPorCorreo = async (correo) => {
   return await Usuario.findOne({ where: { correo } });
 };
