@@ -22,6 +22,7 @@ function reiniciar() {
   STATE.horarios = { 8: { id: 8 } };
   STATE.ocupado = null;
   STATE.enCurso = null;
+  STATE.vehiculoEnViaje = {};
   STATE.llamadas = [];
 }
 
@@ -55,6 +56,7 @@ injectar("../src/repositories/viaje.repository", {
   obtenerPorIdSimple: async (id) => STATE.viajes[id] ?? null,
   obtenerEnCursoPorPasajero: async () => STATE.enCurso,
   obtenerPorConductorYHorario: async () => STATE.ocupado,
+  obtenerActivoPorVehiculo: async (vehiculoId) => STATE.vehiculoEnViaje[vehiculoId] ?? null,
   agregarPasajero: async (viajeId, pasajeroId) => registrar("agregar", viajeId, pasajeroId),
   eliminarPasajero: async (viajeId, pasajeroId) => registrar("eliminar", viajeId, pasajeroId),
   crearViaje: async (datos) => {
@@ -254,6 +256,27 @@ test("aceptar en un horario donde el conductor ya tiene viaje falla", async () =
     /CONDUCTOR_OCUPADO_EN_HORARIO/,
   );
   assert.equal(llamadas("vehiculo").length, 0);
+});
+
+test("aceptar con un vehículo que ya está en otro viaje falla sin cambiar nada", async () => {
+  viaje();
+  STATE.vehiculoEnViaje[30] = { id: 7 };
+  await assert.rejects(
+    () => viajeService.actualizarEstado(1, ESTADOS_VIAJE.ACEPTADO, 50, 30),
+    /VEHICULO_OCUPADO/,
+  );
+  assert.equal(llamadas("actualizar").length, 0);
+  assert.equal(llamadas("vehiculo").length, 0);
+});
+
+test("aceptar sin elegir vehículo revisa el que ya traía el viaje", async () => {
+  viaje({ vehiculoId: 30 });
+  STATE.vehiculoEnViaje[30] = { id: 7 };
+  await assert.rejects(
+    () => viajeService.actualizarEstado(1, ESTADOS_VIAJE.ACEPTADO, 50),
+    /VEHICULO_OCUPADO/,
+  );
+  assert.equal(llamadas("actualizar").length, 0);
 });
 
 test("iniciar pone el vehículo en ruta y conserva al conductor", async () => {

@@ -243,6 +243,10 @@ const aceptarViaje = async (viaje, usuarioConductorId, vehiculoId) => {
     vehiculoAsignado = vehiculo.id;
   }
 
+  if (vehiculoAsignado && (await viajeRepository.obtenerActivoPorVehiculo(vehiculoAsignado))) {
+    throw new Error("VEHICULO_OCUPADO");
+  }
+
   await actualizarEstadoVehiculo(vehiculoAsignado, ESTADOS_VIAJE.ACEPTADO);
   return await viajeRepository.actualizarViaje(viaje.id, datosActualizar);
 };
