@@ -86,12 +86,19 @@ exports.notificarCambioEstadoViaje = async (
   viaje,
   estadoId,
   actorUsuarioId = null,
+  viajeAnterior = null,
 ) => {
   const mensaje = MENSAJES_ESTADO[Number(estadoId)];
   if (!mensaje || !viaje?.id) return [];
 
+  // El viaje anterior trae a quien deja de participar (p. ej. el conductor al finalizar).
+  const destinatarios = new Set([
+    ...destinatariosDelViaje(viajeAnterior),
+    ...destinatariosDelViaje(viaje),
+  ]);
+
   const creadas = [];
-  for (const usuarioId of destinatariosDelViaje(viaje)) {
+  for (const usuarioId of destinatarios) {
     if (actorUsuarioId && usuarioId === Number(actorUsuarioId)) continue;
     creadas.push(
       await exports.crear({
