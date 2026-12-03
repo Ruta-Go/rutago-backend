@@ -1,11 +1,10 @@
 const pasajeroRepository = require("../repositories/pasajero.repository");
-const usuarioRepository = require("../repositories/usuario.repository");
+const usuarioService = require("./usuario.service");
 const { ROLES } = require("../config/roles");
 const {
   formatearRespuestaPaginada,
   calcularOffset,
 } = require("../helpers/paginacion.helper");
-const { encriptar } = require("../helpers/encriptarPassword");
 
 exports.obtenerTodos = async (
   paginaActual = 1,
@@ -96,19 +95,7 @@ exports.eliminar = async (id) => {
 exports.crearConUsuario = async (datos) => {
   const { datosUsuario, datosPerfil } = datos;
 
-  const usuarioExiste = await usuarioRepository.buscarPorCorreo(
-    datosUsuario.correo,
-  );
-  if (usuarioExiste) throw new Error("EL_CORREO_YA_EXISTE");
-
-  const contrasenaEncriptada = await encriptar(datosUsuario.contrasena);
-  const nuevoUsuario = await usuarioRepository.guardarUsuario({
-    nombres: datosUsuario.nombres,
-    apellidos: datosUsuario.apellidos,
-    correo: datosUsuario.correo,
-    contrasena: contrasenaEncriptada,
-    rolId: ROLES.PASAJERO,
-  });
+  const nuevoUsuario = await usuarioService.crearConRol(datosUsuario, ROLES.PASAJERO);
 
   const pasajero = await pasajeroRepository.crear({
     usuarioId: nuevoUsuario.id,

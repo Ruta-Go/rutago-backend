@@ -1,28 +1,10 @@
-const {
-  Conductor,
-  Usuario,
-  Rol,
-  EstadoConductor,
-} = require("../models");
-const usuarioAttr = {
-  model: Usuario,
-  as: "usuario",
-  attributes: [
-    "id",
-    "nombres",
-    "apellidos",
-    "correo",
-    "rolId",
-    "createdAt",
-    "updatedAt",
-  ],
-  include: [{ model: Rol, as: "rol", attributes: ["id", "nombreRol"] }],
-};
+const { Conductor, Usuario, EstadoConductor } = require("../models");
+const { includeUsuario } = require("./usuario.repository");
 
 exports.obtenerPorId = async (id) => {
   const conductor = await Conductor.findByPk(id, {
     include: [
-      usuarioAttr,
+      includeUsuario,
       {
         model: EstadoConductor,
         as: "estadoConductor",
@@ -38,7 +20,7 @@ exports.obtenerPorUsuario = async (usuarioId) => {
   return await Conductor.findOne({
     where: { usuarioId },
     include: [
-      usuarioAttr,
+      includeUsuario,
       {
         model: EstadoConductor,
         as: "estadoConductor",
@@ -90,7 +72,7 @@ exports.obtenerTodosConPaginacion = async (
   return await Conductor.findAndCountAll({
     where,
     include: [
-      usuarioAttr,
+      includeUsuario,
       {
         model: EstadoConductor,
         as: "estadoConductor",

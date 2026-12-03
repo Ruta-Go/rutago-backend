@@ -1,21 +1,8 @@
 const { Op } = require("sequelize");
-const { Pasajero, Usuario, Rol, TipoDocumento } = require("../models");
-const usuarioAttr = {
-  model: Usuario,
-  as: "usuario",
-  attributes: [
-    "id",
-    "nombres",
-    "apellidos",
-    "correo",
-    "rolId",
-    "createdAt",
-    "updatedAt",
-  ],
-  include: [{ model: Rol, as: "rol", attributes: ["id", "nombreRol"] }],
-};
+const { Pasajero, Usuario, TipoDocumento } = require("../models");
+const { includeUsuario } = require("./usuario.repository");
 const includePasajero = [
-  usuarioAttr,
+  includeUsuario,
   { model: TipoDocumento, as: "tipoDocumento" },
 ];
 

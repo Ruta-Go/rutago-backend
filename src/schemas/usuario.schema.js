@@ -8,7 +8,7 @@ const contrasenaSegura = z
   .regex(/[A-Za-z]/, "La contraseña debe contener al menos una letra")
   .regex(/[0-9]/, "La contraseña debe contener al menos un número");
 
-const registro = z.object({
+const camposUsuario = {
   nombres: z
     .string({ required_error: "El nombre es obligatorio" })
     .trim()
@@ -25,6 +25,19 @@ const registro = z.object({
     .email("Debe proporcionar un correo electrónico válido")
     .transform((v) => v.toLowerCase()),
   contrasena: contrasenaSegura,
+};
+
+/** Alta de un usuario junto con su perfil: el service recibe por separado los datos de cada tabla. */
+const conUsuario = (camposPerfil) =>
+  z
+    .object({ ...camposUsuario, ...camposPerfil })
+    .transform(({ nombres, apellidos, correo, contrasena, ...datosPerfil }) => ({
+      datosUsuario: { nombres, apellidos, correo, contrasena },
+      datosPerfil,
+    }));
+
+const registro = z.object({
+  ...camposUsuario,
   // El registro público SIEMPRE crea pasajeros. El rol se asigna
   // únicamente desde el endpoint administrativo /:id/rol.
   telefono: z.string().optional(),
@@ -86,6 +99,7 @@ const cambiarRol = z.object({
 });
 
 module.exports = {
+  conUsuario,
   registro,
   actualizarPerfil,
   actualizarAdministrador,

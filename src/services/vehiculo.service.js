@@ -1,4 +1,6 @@
 const vehiculoRepository = require("../repositories/vehiculo.repository");
+const viajeRepository = require("../repositories/viaje.repository");
+const tiempoReal = require("./tiempo-real.service");
 const {
   formatearRespuestaPaginada,
   calcularOffset,
@@ -84,6 +86,27 @@ exports.obtenerUbicacion = async (id) => {
   };
 };
 
+/** Avisa a los pasajeros del viaje activo; si falla, la ubicación ya quedó guardada. */
+const difundirUbicacion = async (vehiculoId, datos, ultimaActualizacion) => {
+  try {
+    const viajeActivo = await viajeRepository.obtenerActivoPorVehiculo(vehiculoId);
+    tiempoReal.publicarUbicacion(
+      vehiculoId,
+      {
+        latitud: Number(datos.latitud),
+        longitud: Number(datos.longitud),
+        estadoId: Number(datos.estadoId),
+        velocidadActual:
+          datos.velocidadActual === undefined ? null : Number(datos.velocidadActual),
+        ultimaActualizacion,
+      },
+      viajeActivo?.id || null,
+    );
+  } catch (error) {
+    console.warn("[vehiculos] no se pudo difundir la ubicación:", error.message);
+  }
+};
+
 exports.actualizarUbicacion = async (id, datos) => {
   const { latitud, longitud, estadoId, velocidadActual } = datos;
   const cambios = {
@@ -93,7 +116,9 @@ exports.actualizarUbicacion = async (id, datos) => {
     ultimaActualizacion: new Date(),
   };
   if (velocidadActual !== undefined) cambios.velocidadActual = velocidadActual;
-  return await vehiculoRepository.actualizarVehiculo(id, cambios);
+  const vehiculo = await vehiculoRepository.actualizarVehiculo(id, cambios);
+  await difundirUbicacion(id, datos, vehiculo.ultimaActualizacion);
+  return vehiculo;
 };
 
 exports.crearVehiculo = async (datos) => {
