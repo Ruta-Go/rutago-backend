@@ -1,4 +1,5 @@
 const { z } = require("zod");
+const { paginacion } = require("./paginacion.schema");
 
 const crear = z.object({
   rutaId: z.coerce
@@ -23,4 +24,12 @@ const aceptar = z.object({
     .optional(),
 });
 
-module.exports = { crear, aceptar };
+const listar = paginacion.extend({
+  estadoId: z.coerce
+    .number()
+    .int()
+    .positive("El estado debe ser un número entero positivo")
+    .optional(),
+});
+
+module.exports = { crear, aceptar, listar };
