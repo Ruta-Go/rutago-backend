@@ -78,8 +78,10 @@ const actualizarEstadoVehiculo = async (vehiculoId, nuevoEstadoViaje) => {
   });
 };
 
-const liberarConductor = async (conductorId) => {
+/** Vuelve a disponible solo si el conductor no tiene otro viaje activo. */
+const liberarConductor = async (conductorId, viajeId) => {
   if (!conductorId) return;
+  if (await viajeRepository.obtenerActivoPorConductor(conductorId, viajeId)) return;
   const conductor = await conductorRepository.obtenerPorId(conductorId);
   if (conductor) {
     await conductorRepository.actualizarEstado(
@@ -218,7 +220,7 @@ exports.actualizarViaje = async (id, datos) => {
     }
 
     if (viejoCondId && viejoCondId !== nuevoCondId) {
-      await liberarConductor(viejoCondId);
+      await liberarConductor(viejoCondId, viaje.id);
     }
   }
 
@@ -278,7 +280,7 @@ exports.actualizarEstado = async (
 
   const resultado = await viajeRepository.actualizarViaje(id, datosActualizar);
   await actualizarEstadoVehiculo(viaje.vehiculoId, nuevoEstadoId);
-  if (esTerminal(nuevoEstadoId)) await liberarConductor(viaje.conductorId);
+  if (esTerminal(nuevoEstadoId)) await liberarConductor(viaje.conductorId, viaje.id);
 
   return resultado;
 };
