@@ -7,6 +7,7 @@ const {
   Pasajero,
 } = require("../models");
 const { Op } = require("sequelize");
+const { columnaDeOrden } = require("../helpers/paginacion.helper");
 
 /** Datos públicos del usuario para incluir dentro de su perfil (conductor, pasajero o entidad). */
 exports.includeUsuario = {
@@ -56,14 +57,14 @@ exports.buscarTodosConPaginacion = async (
   }
 
   if (filtros.correo) {
-    where.correo = { [Op.like]: `%${filtros.correo}%` };
+    where.correo = { [Op.iLike]: `%${filtros.correo}%` };
   }
 
   if (filtros.q) {
     where[Op.or] = [
-      { nombres: { [Op.like]: `%${filtros.q}%` } },
-      { apellidos: { [Op.like]: `%${filtros.q}%` } },
-      { correo: { [Op.like]: `%${filtros.q}%` } },
+      { nombres: { [Op.iLike]: `%${filtros.q}%` } },
+      { apellidos: { [Op.iLike]: `%${filtros.q}%` } },
+      { correo: { [Op.iLike]: `%${filtros.q}%` } },
     ];
   }
 
@@ -77,7 +78,7 @@ exports.buscarTodosConPaginacion = async (
     ],
     limit,
     offset,
-    order: [[sortBy, sortOrder]],
+    order: [[columnaDeOrden(Usuario, sortBy), sortOrder]],
     distinct: true,
   });
 };

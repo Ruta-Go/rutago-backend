@@ -1,6 +1,7 @@
 const { Op } = require("sequelize");
 const { Entidad, Usuario } = require("../models");
 const { includeUsuario } = require("./usuario.repository");
+const { columnaDeOrden } = require("../helpers/paginacion.helper");
 
 exports.obtenerPorId = async (id) => {
   const entidad = await Entidad.findByPk(id, {
@@ -44,11 +45,11 @@ exports.obtenerTodosConPaginacion = async (
   const where = {};
   if (q) {
     where[Op.or] = [
-      { razonSocial: { [Op.like]: `%${q}%` } },
-      { nit: { [Op.like]: `%${q}%` } },
-      { telefonoContacto: { [Op.like]: `%${q}%` } },
-      { "$usuario.nombres$": { [Op.like]: `%${q}%` } },
-      { "$usuario.correo$": { [Op.like]: `%${q}%` } },
+      { razonSocial: { [Op.iLike]: `%${q}%` } },
+      { nit: { [Op.iLike]: `%${q}%` } },
+      { telefonoContacto: { [Op.iLike]: `%${q}%` } },
+      { "$usuario.nombres$": { [Op.iLike]: `%${q}%` } },
+      { "$usuario.correo$": { [Op.iLike]: `%${q}%` } },
     ];
   }
   return await Entidad.findAndCountAll({
@@ -56,7 +57,7 @@ exports.obtenerTodosConPaginacion = async (
     include: [includeUsuario],
     limit,
     offset,
-    order: [[sortBy, sortOrder]],
+    order: [[columnaDeOrden(Entidad, sortBy), sortOrder]],
     distinct: true,
   });
 };

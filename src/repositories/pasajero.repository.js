@@ -1,6 +1,7 @@
 const { Op } = require("sequelize");
 const { Pasajero, Usuario, TipoDocumento } = require("../models");
 const { includeUsuario } = require("./usuario.repository");
+const { columnaDeOrden } = require("../helpers/paginacion.helper");
 const includePasajero = [
   includeUsuario,
   { model: TipoDocumento, as: "tipoDocumento" },
@@ -48,11 +49,11 @@ exports.obtenerTodosConPaginacion = async (
   const where = {};
   if (q) {
     where[Op.or] = [
-      { numeroDocumento: { [Op.like]: `%${q}%` } },
-      { telefono: { [Op.like]: `%${q}%` } },
-      { "$usuario.nombres$": { [Op.like]: `%${q}%` } },
-      { "$usuario.apellidos$": { [Op.like]: `%${q}%` } },
-      { "$usuario.correo$": { [Op.like]: `%${q}%` } },
+      { numeroDocumento: { [Op.iLike]: `%${q}%` } },
+      { telefono: { [Op.iLike]: `%${q}%` } },
+      { "$usuario.nombres$": { [Op.iLike]: `%${q}%` } },
+      { "$usuario.apellidos$": { [Op.iLike]: `%${q}%` } },
+      { "$usuario.correo$": { [Op.iLike]: `%${q}%` } },
     ];
   }
   return await Pasajero.findAndCountAll({
@@ -60,7 +61,7 @@ exports.obtenerTodosConPaginacion = async (
     include: includePasajero,
     limit,
     offset,
-    order: [[sortBy, sortOrder]],
+    order: [[columnaDeOrden(Pasajero, sortBy), sortOrder]],
     distinct: true,
   });
 };
