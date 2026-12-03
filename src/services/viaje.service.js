@@ -139,9 +139,12 @@ exports.unirseAViaje = async (viajeId, usuarioId) => {
   const enCurso = await viajeRepository.obtenerEnCursoPorPasajero(pasajeroId);
   if (enCurso) throw new Error("PASAJERO_EN_VIAJE");
 
-  const capacidad = viaje.vehiculo?.capacidadPasajeros || 0;
-  const ocupados = (viaje.pasajeros || []).length;
-  if (ocupados >= capacidad) throw new Error("VIAJE_SIN_CUPO");
+  // Sin vehículo todavía no hay límite: el cupo se revisa cuando el conductor acepta.
+  if (viaje.vehiculo) {
+    const capacidad = viaje.vehiculo.capacidadPasajeros || 0;
+    const ocupados = (viaje.pasajeros || []).length;
+    if (ocupados >= capacidad) throw new Error("VIAJE_SIN_CUPO");
+  }
 
   await viajeRepository.agregarPasajero(viajeId, pasajeroId);
   return await viajeRepository.obtenerPorId(viajeId);
@@ -197,7 +200,8 @@ exports.actualizarViaje = async (id, datos) => {
     datos.estadoId = ESTADOS_VIAJE.BUSCANDO;
     datos.conductorId = null;
     await actualizarEstadoVehiculo(viaje.vehiculoId, ESTADOS_VIAJE.BUSCANDO);
-    return await viajeRepository.actualizarViaje(id, datos);
+    await viajeRepository.actualizarViaje(id, datos);
+    return await viajeRepository.obtenerPorId(id);
   }
 
   if ("conductorId" in datos) {
@@ -224,7 +228,8 @@ exports.actualizarViaje = async (id, datos) => {
     }
   }
 
-  return await viajeRepository.actualizarViaje(id, datos);
+  await viajeRepository.actualizarViaje(id, datos);
+  return await viajeRepository.obtenerPorId(id);
 };
 
 const aceptarViaje = async (viaje, usuarioConductorId, vehiculoId) => {
@@ -237,20 +242,24 @@ const aceptarViaje = async (viaje, usuarioConductorId, vehiculoId) => {
     conductorId: conductor.id,
   };
 
-  let vehiculoAsignado = viaje.vehiculoId;
-  if (vehiculoId) {
-    const vehiculo = await vehiculoRepository.obtenerPorId(vehiculoId);
-    if (!vehiculo) throw new Error("VEHICULO_NO_ENCONTRADO");
+  const idVehiculo = vehiculoId || viaje.vehiculoId;
+  const vehiculo = idVehiculo ? await vehiculoRepository.obtenerPorId(idVehiculo) : null;
+  if (vehiculoId && !vehiculo) throw new Error("VEHICULO_NO_ENCONTRADO");
+
+  if (vehiculo) {
+    if (await viajeRepository.obtenerActivoPorVehiculo(vehiculo.id)) {
+      throw new Error("VEHICULO_OCUPADO");
+    }
+    const inscritos = await viajeRepository.contarPasajeros(viaje.id);
+    if (inscritos > (vehiculo.capacidadPasajeros || 0)) {
+      throw new Error("VEHICULO_SIN_PUESTOS");
+    }
     datosActualizar.vehiculoId = vehiculo.id;
-    vehiculoAsignado = vehiculo.id;
   }
 
-  if (vehiculoAsignado && (await viajeRepository.obtenerActivoPorVehiculo(vehiculoAsignado))) {
-    throw new Error("VEHICULO_OCUPADO");
-  }
-
-  await actualizarEstadoVehiculo(vehiculoAsignado, ESTADOS_VIAJE.ACEPTADO);
-  return await viajeRepository.actualizarViaje(viaje.id, datosActualizar);
+  await actualizarEstadoVehiculo(vehiculo?.id, ESTADOS_VIAJE.ACEPTADO);
+  await viajeRepository.actualizarViaje(viaje.id, datosActualizar);
+  return await viajeRepository.obtenerPorId(viaje.id);
 };
 
 exports.actualizarEstado = async (
@@ -278,11 +287,11 @@ exports.actualizarEstado = async (
   const datosActualizar = { estadoId: nuevoEstadoId };
   if (esTerminal(nuevoEstadoId)) datosActualizar.conductorId = null;
 
-  const resultado = await viajeRepository.actualizarViaje(id, datosActualizar);
+  await viajeRepository.actualizarViaje(id, datosActualizar);
   await actualizarEstadoVehiculo(viaje.vehiculoId, nuevoEstadoId);
   if (esTerminal(nuevoEstadoId)) await liberarConductor(viaje.conductorId, viaje.id);
 
-  return resultado;
+  return await viajeRepository.obtenerPorId(id);
 };
 
 exports.eliminarViaje = async (id) => {

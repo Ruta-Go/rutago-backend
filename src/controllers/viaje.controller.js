@@ -13,6 +13,26 @@ const avisar = async (fn, etiqueta) => {
   }
 };
 
+/**
+ * Lee el viaje antes del cambio para avisar también a quien deja de
+ * participar (al finalizar o cancelar se quita el conductor).
+ */
+const cambiarYAvisar = async (req, etiqueta, cambiar, estadoDe) => {
+  const anterior = await viajeService.obtenerPorId(req.params.id);
+  const viaje = await cambiar();
+  await avisar(
+    () =>
+      notificacionService.notificarCambioEstadoViaje(
+        viaje,
+        estadoDe(viaje),
+        req.usuario.id,
+        anterior,
+      ),
+    etiqueta,
+  );
+  return viaje;
+};
+
 
 exports.obtenerTodos = async (req, res) => {
   const { paginaActual, registrosPorPagina, q, sortBy, sortOrder, estadoId } =
@@ -74,18 +94,10 @@ exports.crearViaje = async (req, res) => {
 exports.actualizarViaje = async (req, res) => {
   try {
     const datos = req.body;
-    const viaje = await viajeService.actualizarViaje(req.params.id, datos);
-    if (Object.prototype.hasOwnProperty.call(datos, "conductorId")) {
-      await avisar(
-        () =>
-          notificacionService.notificarCambioEstadoViaje(
-            viaje,
-            viaje.estadoId,
-            req.usuario.id,
-          ),
-        "viaje actualizado",
-      );
-    }
+    const actualizar = () => viajeService.actualizarViaje(req.params.id, datos);
+    const viaje = Object.prototype.hasOwnProperty.call(datos, "conductorId")
+      ? await cambiarYAvisar(req, "viaje actualizado", actualizar, (v) => v.estadoId)
+      : await actualizar();
     res.json({
       success: true,
       message: "Viaje actualizado",
@@ -100,20 +112,17 @@ exports.actualizarViaje = async (req, res) => {
 
 exports.aceptarViaje = async (req, res) => {
   try {
-    const viaje = await viajeService.actualizarEstado(
-      req.params.id,
-      ESTADOS_VIAJE.ACEPTADO,
-      req.usuario.id,
-      req.body?.vehiculoId,
-    );
-    await avisar(
+    const viaje = await cambiarYAvisar(
+      req,
+      "viaje aceptado",
       () =>
-        notificacionService.notificarCambioEstadoViaje(
-          viaje,
+        viajeService.actualizarEstado(
+          req.params.id,
           ESTADOS_VIAJE.ACEPTADO,
           req.usuario.id,
+          req.body?.vehiculoId,
         ),
-      "viaje aceptado",
+      () => ESTADOS_VIAJE.ACEPTADO,
     );
     res.json({
       success: true,
@@ -128,15 +137,11 @@ exports.aceptarViaje = async (req, res) => {
 };
 
 exports.iniciarViaje = async (req, res) => {
-  const viaje = await viajeService.actualizarEstado(req.params.id, ESTADOS_VIAJE.EN_CURSO);
-  await avisar(
-    () =>
-      notificacionService.notificarCambioEstadoViaje(
-        viaje,
-        ESTADOS_VIAJE.EN_CURSO,
-        req.usuario.id,
-      ),
+  const viaje = await cambiarYAvisar(
+    req,
     "viaje iniciado",
+    () => viajeService.actualizarEstado(req.params.id, ESTADOS_VIAJE.EN_CURSO),
+    () => ESTADOS_VIAJE.EN_CURSO,
   );
   res.json({
     success: true,
@@ -146,15 +151,11 @@ exports.iniciarViaje = async (req, res) => {
 };
 
 exports.finalizarViaje = async (req, res) => {
-  const viaje = await viajeService.actualizarEstado(req.params.id, ESTADOS_VIAJE.FINALIZADO);
-  await avisar(
-    () =>
-      notificacionService.notificarCambioEstadoViaje(
-        viaje,
-        ESTADOS_VIAJE.FINALIZADO,
-        req.usuario.id,
-      ),
+  const viaje = await cambiarYAvisar(
+    req,
     "viaje finalizado",
+    () => viajeService.actualizarEstado(req.params.id, ESTADOS_VIAJE.FINALIZADO),
+    () => ESTADOS_VIAJE.FINALIZADO,
   );
   res.json({
     success: true,
@@ -164,15 +165,11 @@ exports.finalizarViaje = async (req, res) => {
 };
 
 exports.cancelarViaje = async (req, res) => {
-  const viaje = await viajeService.actualizarEstado(req.params.id, ESTADOS_VIAJE.CANCELADO);
-  await avisar(
-    () =>
-      notificacionService.notificarCambioEstadoViaje(
-        viaje,
-        ESTADOS_VIAJE.CANCELADO,
-        req.usuario.id,
-      ),
+  const viaje = await cambiarYAvisar(
+    req,
     "viaje cancelado",
+    () => viajeService.actualizarEstado(req.params.id, ESTADOS_VIAJE.CANCELADO),
+    () => ESTADOS_VIAJE.CANCELADO,
   );
   res.json({
     success: true,

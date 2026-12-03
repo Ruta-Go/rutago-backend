@@ -75,3 +75,12 @@ test("un vehículo sin capacidad declarada no acepta pasajeros", async () => {
   );
   assert.equal(STATE.agregados.length, 0);
 });
+
+test("un viaje que aún no tiene vehículo acepta pasajeros", async () => {
+  STATE.viajes[77] = { ...viajeCon(0, 1), vehiculo: null };
+  STATE.agregados = [];
+
+  await viajeService.unirseAViaje(77, 90);
+
+  assert.equal(STATE.agregados.length, 1);
+});

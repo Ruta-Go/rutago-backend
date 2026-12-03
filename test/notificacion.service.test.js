@@ -142,3 +142,16 @@ test("un pasajero nuevo avisa únicamente al conductor del viaje", async () => {
   assert.equal(creadas[0].usuarioId, 2);
   assert.equal(creadas[0].tipo, "viaje_pasajero");
 });
+
+test("con el viaje anterior también avisa a quien dejó de participar", async () => {
+  const anterior = {
+    id: 12,
+    conductor: { usuario: { id: 2 } },
+    pasajeros: [{ pasajero: { usuario: { id: 7 } } }],
+  };
+  const actual = { id: 12, conductor: null, pasajeros: anterior.pasajeros };
+
+  const creadas = await notificacionService.notificarCambioEstadoViaje(actual, 5, 99, anterior);
+
+  assert.deepEqual(creadas.map((n) => n.usuarioId).sort(), [2, 7]);
+});

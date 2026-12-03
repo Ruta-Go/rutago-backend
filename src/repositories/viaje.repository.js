@@ -205,6 +205,10 @@ exports.obtenerEnCursoPorPasajero = async (pasajeroId) => {
   });
 };
 
+exports.contarPasajeros = async (viajeId) => {
+  return await ViajePasajero.count({ where: { viajeId } });
+};
+
 exports.obtenerActivoPorConductor = async (conductorId, exceptoViajeId) => {
   const where = {
     conductorId,
