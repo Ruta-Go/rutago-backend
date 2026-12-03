@@ -1,4 +1,5 @@
 const conductorRepository = require("../repositories/conductor.repository");
+const usuarioRepository = require("../repositories/usuario.repository");
 const usuarioService = require("./usuario.service");
 const viajeRepository = require("../repositories/viaje.repository");
 const { ROLES } = require("../config/roles");
@@ -131,16 +132,16 @@ exports.eliminar = async (id) => {
   return await conductorRepository.eliminar(id);
 };
 
-exports.crearConUsuario = async (datos) => {
-  const { datosUsuario, datosPerfil } = datos;
-
-  const nuevoUsuario = await usuarioService.crearConRol(datosUsuario, ROLES.CONDUCTOR);
-
-  const conductor = await conductorRepository.crear({
-    usuarioId: nuevoUsuario.id,
-    licenciaConducir: datosPerfil.licenciaConducir,
-    estadoId: datosPerfil.estadoId || ESTADOS_CONDUCTOR.DISPONIBLE,
+exports.crearConUsuario = async ({ datosUsuario, datosPerfil }) =>
+  usuarioRepository.enTransaccion(async (transaction) => {
+    const nuevoUsuario = await usuarioService.crearConRol(datosUsuario, ROLES.CONDUCTOR, { transaction });
+    const conductor = await conductorRepository.crear(
+      {
+        usuarioId: nuevoUsuario.id,
+        licenciaConducir: datosPerfil.licenciaConducir,
+        estadoId: datosPerfil.estadoId || ESTADOS_CONDUCTOR.DISPONIBLE,
+      },
+      { transaction },
+    );
+    return { usuario: nuevoUsuario, conductor };
   });
-
-  return { usuario: nuevoUsuario, conductor };
-};

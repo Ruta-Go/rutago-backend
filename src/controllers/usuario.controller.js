@@ -1,9 +1,7 @@
 const usuarioService = require("../services/usuario.service");
 const usuarioDto = require("../dtos/usuario.dto");
-const pasajeroService = require("../services/pasajero.service");
 const { ROLES } = require("../config/roles");
 const { responderError } = require("../middlewares/error.middleware");
-
 
 exports.registrarUsuario = async (req, res) => {
   // El cliente nunca decide el rol: el registro público crea pasajeros.
@@ -11,22 +9,6 @@ exports.registrarUsuario = async (req, res) => {
   const datos = { ...req.body, rolId: ROLES.PASAJERO };
 
   const nuevoUsuario = await usuarioService.crearUsuario(datos);
-
-  if (nuevoUsuario.rolId === ROLES.PASAJERO) {
-    const existente = await pasajeroService
-      .obtenerPorUsuario(nuevoUsuario.id)
-      .catch(() => null);
-    if (!existente) {
-      await pasajeroService.crear({
-        usuarioId: nuevoUsuario.id,
-        telefono: datos.telefono,
-        direccion: datos.direccion,
-        tipoDocumentoId: datos.tipoDocumentoId,
-        numeroDocumento: datos.numeroDocumento,
-        fechaNacimiento: datos.fechaNacimiento,
-      });
-    }
-  }
 
   return res.status(201).json({
     success: true,
