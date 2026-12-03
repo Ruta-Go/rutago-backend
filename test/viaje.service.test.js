@@ -24,6 +24,7 @@ function reiniciar() {
   STATE.enCurso = null;
   STATE.vehiculoEnViaje = {};
   STATE.otroViajeDelConductor = null;
+  STATE.inscritos = 0;
   STATE.llamadas = [];
 }
 
@@ -53,10 +54,14 @@ injectar("../src/repositories/horario.repository", {
 injectar("../src/repositories/ruta.repository", {});
 
 injectar("../src/repositories/viaje.repository", {
-  obtenerPorId: async (id) => STATE.viajes[id] ?? null,
+  obtenerPorId: async (id) => {
+    registrar("leerCompleto", id);
+    return STATE.viajes[id] ?? null;
+  },
   obtenerPorIdSimple: async (id) => STATE.viajes[id] ?? null,
   obtenerEnCursoPorPasajero: async () => STATE.enCurso,
   obtenerPorConductorYHorario: async () => STATE.ocupado,
+  contarPasajeros: async () => STATE.inscritos,
   obtenerActivoPorConductor: async (conductorId, exceptoViajeId) => {
     registrar("otroViaje", conductorId, exceptoViajeId);
     return STATE.otroViajeDelConductor;
@@ -329,4 +334,30 @@ test("la lista de viajes conserva el filtro por estado", () => {
   const resultado = viajeSchema.listar.parse({ paginaActual: "2", estadoId: "3", otro: "x" });
   assert.deepEqual(resultado, { paginaActual: 2, estadoId: 3 });
   assert.equal(viajeSchema.listar.safeParse({ estadoId: "abc" }).success, false);
+});
+
+test("aceptar con un vehículo que no alcanza para los inscritos falla sin cambiar nada", async () => {
+  viaje();
+  STATE.vehiculos[30] = { id: 30, capacidadPasajeros: 2 };
+  STATE.inscritos = 3;
+  await assert.rejects(
+    () => viajeService.actualizarEstado(1, ESTADOS_VIAJE.ACEPTADO, 50, 30),
+    /VEHICULO_SIN_PUESTOS/,
+  );
+  assert.equal(llamadas("actualizar").length, 0);
+  assert.equal(llamadas("vehiculo").length, 0);
+});
+
+test("aceptar con un vehículo que alcanza para los inscritos funciona", async () => {
+  viaje();
+  STATE.vehiculos[30] = { id: 30, capacidadPasajeros: 3 };
+  STATE.inscritos = 3;
+  await viajeService.actualizarEstado(1, ESTADOS_VIAJE.ACEPTADO, 50, 30);
+  assert.equal(llamadas("actualizar").length, 1);
+});
+
+test("cambiar de estado devuelve el viaje completo, no solo la fila actualizada", async () => {
+  viaje({ estadoId: ESTADOS_VIAJE.ACEPTADO, conductorId: 5, vehiculoId: 30 });
+  await viajeService.actualizarEstado(1, ESTADOS_VIAJE.EN_CURSO);
+  assert.deepEqual(llamadas("leerCompleto"), [[1]]);
 });
