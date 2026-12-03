@@ -1,5 +1,6 @@
-const { Op } = require("sequelize");
+const { Op, where: condicion, cast, col } = require("sequelize");
 const { Horario, Ruta } = require("../models");
+const { columnaDeOrden } = require("../helpers/paginacion.helper");
 
 exports.obtenerTodosConPaginacion = async (
   limit,
@@ -11,8 +12,8 @@ exports.obtenerTodosConPaginacion = async (
   const where = {};
   if (q) {
     where[Op.or] = [
-      { horaSalida: { [Op.like]: `%${q}%` } },
-      { "$ruta.nombre$": { [Op.like]: `%${q}%` } },
+      condicion(cast(col("Horario.horaSalida"), "text"), { [Op.iLike]: `%${q}%` }),
+      { "$ruta.nombre$": { [Op.iLike]: `%${q}%` } },
     ];
   }
   return await Horario.findAndCountAll({
@@ -22,7 +23,7 @@ exports.obtenerTodosConPaginacion = async (
     ],
     limit,
     offset,
-    order: [[sortBy, sortOrder]],
+    order: [[columnaDeOrden(Horario, sortBy), sortOrder]],
     distinct: true,
   });
 };

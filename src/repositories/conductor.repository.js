@@ -1,5 +1,7 @@
+const { Op } = require("sequelize");
 const { Conductor, Usuario, EstadoConductor } = require("../models");
 const { includeUsuario } = require("./usuario.repository");
+const { columnaDeOrden } = require("../helpers/paginacion.helper");
 
 exports.obtenerPorId = async (id) => {
   const conductor = await Conductor.findByPk(id, {
@@ -63,10 +65,10 @@ exports.obtenerTodosConPaginacion = async (
   const where = {};
   if (q) {
     where[Op.or] = [
-      { licenciaConducir: { [Op.like]: `%${q}%` } },
-      { "$usuario.nombres$": { [Op.like]: `%${q}%` } },
-      { "$usuario.apellidos$": { [Op.like]: `%${q}%` } },
-      { "$usuario.correo$": { [Op.like]: `%${q}%` } },
+      { licenciaConducir: { [Op.iLike]: `%${q}%` } },
+      { "$usuario.nombres$": { [Op.iLike]: `%${q}%` } },
+      { "$usuario.apellidos$": { [Op.iLike]: `%${q}%` } },
+      { "$usuario.correo$": { [Op.iLike]: `%${q}%` } },
     ];
   }
   return await Conductor.findAndCountAll({
@@ -81,7 +83,7 @@ exports.obtenerTodosConPaginacion = async (
     ],
     limit,
     offset,
-    order: [[sortBy, sortOrder]],
+    order: [[columnaDeOrden(Conductor, sortBy), sortOrder]],
     distinct: true,
   });
 };

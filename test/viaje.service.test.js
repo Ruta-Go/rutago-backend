@@ -23,6 +23,7 @@ function reiniciar() {
   STATE.ocupado = null;
   STATE.enCurso = null;
   STATE.vehiculoEnViaje = {};
+  STATE.otroViajeDelConductor = null;
   STATE.llamadas = [];
 }
 
@@ -56,6 +57,10 @@ injectar("../src/repositories/viaje.repository", {
   obtenerPorIdSimple: async (id) => STATE.viajes[id] ?? null,
   obtenerEnCursoPorPasajero: async () => STATE.enCurso,
   obtenerPorConductorYHorario: async () => STATE.ocupado,
+  obtenerActivoPorConductor: async (conductorId, exceptoViajeId) => {
+    registrar("otroViaje", conductorId, exceptoViajeId);
+    return STATE.otroViajeDelConductor;
+  },
   obtenerActivoPorVehiculo: async (vehiculoId) => STATE.vehiculoEnViaje[vehiculoId] ?? null,
   agregarPasajero: async (viajeId, pasajeroId) => registrar("agregar", viajeId, pasajeroId),
   eliminarPasajero: async (viajeId, pasajeroId) => registrar("eliminar", viajeId, pasajeroId),
@@ -295,6 +300,22 @@ test("finalizar libera al conductor y devuelve el vehículo a la terminal", asyn
   assert.deepEqual(datos, { estadoId: ESTADOS_VIAJE.FINALIZADO, conductorId: null });
   assert.deepEqual(llamadas("vehiculo"), [[30, ESTADOS_VEHICULO.EN_TERMINAL]]);
   assert.deepEqual(llamadas("conductorEstado"), [[5, ESTADOS_CONDUCTOR.DISPONIBLE]]);
+});
+
+test("finalizar no libera al conductor si tiene otro viaje activo", async () => {
+  viaje({ estadoId: ESTADOS_VIAJE.EN_CURSO, conductorId: 5, vehiculoId: 30 });
+  STATE.otroViajeDelConductor = { id: 2 };
+  await viajeService.actualizarEstado(1, ESTADOS_VIAJE.FINALIZADO);
+  assert.deepEqual(llamadas("otroViaje"), [[5, 1]]);
+  assert.equal(llamadas("conductorEstado").length, 0);
+});
+
+test("reasignar no libera al conductor anterior si tiene otro viaje activo", async () => {
+  viaje({ conductorId: 5, vehiculoId: 30, horarioId: 8 });
+  STATE.otroViajeDelConductor = { id: 2 };
+  await viajeService.actualizarViaje(1, { conductorId: 60 });
+  assert.deepEqual(llamadas("otroViaje"), [[5, 1]]);
+  assert.equal(llamadas("conductorEstado").length, 0);
 });
 
 test("cancelar un viaje sin conductor no libera a nadie", async () => {
