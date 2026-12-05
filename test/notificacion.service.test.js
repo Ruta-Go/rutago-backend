@@ -14,6 +14,16 @@ const injectar = (ruta, exports) => {
 
 const publicaciones = [];
 const guardadas = [];
+const pushes = [];
+let pushFalla = false;
+
+injectar("../src/services/pushToken.service", {
+  enviarAUsuario: async (usuarioId, contenido) => {
+    pushes.push({ usuarioId, contenido });
+    if (pushFalla) throw new Error("EXPO_PUSH_HTTP_500");
+    return { enviados: 1, desactivados: 0 };
+  },
+});
 
 injectar("../src/services/tiempo-real.service", {
   publicarAUsuario: (usuarioId, tipo, payload) => {
@@ -154,4 +164,52 @@ test("con el viaje anterior también avisa a quien dejó de participar", async (
   const creadas = await notificacionService.notificarCambioEstadoViaje(actual, 5, 99, anterior);
 
   assert.deepEqual(creadas.map((n) => n.usuarioId).sort(), [2, 7]);
+});
+
+test("crear envía el push con el viaje para que el celular abra su detalle", async () => {
+  pushes.length = 0;
+
+  const creada = await notificacionService.crear({
+    usuarioId: 8,
+    viajeId: 15,
+    tipo: "viaje_pasajero",
+    titulo: "Nuevo pasajero en tu viaje",
+    mensaje: "Un pasajero se unió a tu viaje.",
+  });
+
+  assert.deepEqual(pushes, [
+    {
+      usuarioId: 8,
+      contenido: {
+        titulo: "Nuevo pasajero en tu viaje",
+        mensaje: "Un pasajero se unió a tu viaje.",
+        datos: { notificacionId: creada.id, viajeId: 15, tipo: "viaje_pasajero" },
+      },
+    },
+  ]);
+});
+
+test("crear guarda la notificación aunque falle el envío push", async () => {
+  pushes.length = 0;
+  pushFalla = true;
+  const avisos = [];
+  const avisoOriginal = console.warn;
+  console.warn = (...args) => avisos.push(args.join(" "));
+
+  try {
+    const creada = await notificacionService.crear({
+      usuarioId: 9,
+      tipo: "general",
+      titulo: "Aviso",
+      mensaje: "Mensaje de prueba.",
+    });
+    await new Promise((resolver) => setImmediate(resolver));
+
+    assert.equal(creada.usuarioId, 9);
+    assert.equal(pushes.length, 1);
+    assert.ok(avisos.some((aviso) => aviso.includes("no se pudo enviar el push")));
+  } finally {
+    console.warn = avisoOriginal;
+    pushFalla = false;
+  }
 });

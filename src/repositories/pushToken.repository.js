@@ -22,3 +22,15 @@ exports.registrar = async ({ usuarioId, token, plataforma }) => {
     activo: true,
   });
 };
+
+exports.listarActivosPorUsuario = async (usuarioId) =>
+  (
+    await DispositivoPush.findAll({
+      where: { usuarioId, activo: true },
+      attributes: ["token"],
+      raw: true,
+    })
+  ).map((dispositivo) => dispositivo.token);
+
+exports.desactivar = async (tokens) =>
+  DispositivoPush.update({ activo: false }, { where: { token: tokens } });

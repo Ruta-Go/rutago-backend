@@ -3,6 +3,7 @@
 const notificacionRepository = require("../repositories/notificacion.repository");
 const notificacionDto = require("../dtos/notificacion.dto");
 const tiempoReal = require("../services/tiempo-real.service");
+const pushTokenService = require("../services/pushToken.service");
 const { ESTADOS_VIAJE } = require("../config/estados");
 
 const MENSAJES_ESTADO = {
@@ -21,6 +22,19 @@ const difundir = (usuarioId, tipo, payload) => {
   }
 };
 
+// No se espera a Expo: la respuesta al cliente no depende del envío push.
+const enviarPush = (dto) => {
+  pushTokenService
+    .enviarAUsuario(dto.usuarioId, {
+      titulo: dto.titulo,
+      mensaje: dto.mensaje,
+      datos: { notificacionId: dto.id, viajeId: dto.viajeId, tipo: dto.tipo },
+    })
+    .catch((error) => {
+      console.warn("[notificaciones] no se pudo enviar el push:", error.message);
+    });
+};
+
 const serializarDatos = (datos) =>
   datos === undefined || datos === null ? null : JSON.stringify(datos);
 
@@ -36,6 +50,7 @@ exports.crear = async (datos) => {
   });
   const dto = notificacionDto.RespuestaNotificacionDto(notificacion);
   difundir(notificacion.usuarioId, "notificacion", dto);
+  enviarPush(dto);
   return dto;
 };
 
