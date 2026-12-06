@@ -120,6 +120,25 @@ test("sólo el conductor asignado puede iniciar un viaje", async () => {
   assert.equal(ctx.resultado.codigo, 403);
 });
 
+test("un pasajero no puede cancelar un viaje, aunque esté inscrito", async () => {
+  const ctx = crearContexto({
+    params: { id: "21" },
+    usuario: { id: 7, rolId: ROLES.PASAJERO },
+  });
+  await ownership.viajeCancelable(ctx.req, ctx.res, ctx.next);
+  assert.equal(ctx.resultado.codigo, 403);
+  assert.equal(ctx.resultado.siguiente, false);
+});
+
+test("el conductor asignado sí puede cancelar su viaje", async () => {
+  const ctx = crearContexto({
+    params: { id: "21" },
+    usuario: { id: 7, rolId: ROLES.CONDUCTOR },
+  });
+  await ownership.viajeCancelable(ctx.req, ctx.res, ctx.next);
+  assert.equal(ctx.resultado.siguiente, true);
+});
+
 const verDetalle = async (usuario, viaje, hayInscripcion = false) => {
   const antes = { viaje: datos.viaje, hayInscripcion: datos.hayInscripcion };
   datos.viaje = viaje;
