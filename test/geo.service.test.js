@@ -62,6 +62,19 @@ injectar("../src/repositories/ruta.repository", {
       nombre: "Geometría inválida",
       rutaGeometria: "esto-no-es-json",
     },
+    {
+      id: 4,
+      nombre: "Ruta trazada en la web",
+      distanciaKm: 1,
+      tiempoEstimadoMinutos: 5,
+      costo: 2,
+      origen: { id: 1, nombre: "Centro" },
+      destino: { id: 2, nombre: "Norte" },
+      rutaGeometria: JSON.stringify([
+        [-12.047, -77.043],
+        [-12.05, -77.04],
+      ]),
+    },
   ],
 });
 
@@ -92,6 +105,19 @@ test("extrae coordenadas de LineString, Point y FeatureCollection", () => {
   );
 });
 
+test("lee la lista [latitud, longitud] que guarda la web como [longitud, latitud]", () => {
+  assert.deepEqual(
+    geoService.extraerPuntos([
+      [6.25, -75.57],
+      [6.26, -75.58],
+    ]),
+    [
+      [-75.57, 6.25],
+      [-75.58, 6.26],
+    ],
+  );
+});
+
 test("la distancia calculada es real y simétrica", () => {
   assert.equal(geoService.distanciaMetros(-12.0464, -77.0428, -12.0464, -77.0428), 0);
   const norte = geoService.distanciaMetros(-12.0464, -77.0428, -12.055, -77.0428);
@@ -108,10 +134,26 @@ test("la búsqueda devuelve sólo rutas dentro del radio, ordenadas y con motor 
   });
 
   assert.equal(resultado.motor, "javascript");
-  assert.equal(resultado.rutas.length, 1);
-  assert.equal(resultado.rutas[0].id, 1);
-  assert.ok(resultado.rutas[0].distanciaMetros > 0);
-  assert.ok(resultado.rutas[0].distanciaMetros < 2000);
+  assert.deepEqual(
+    resultado.rutas.map((ruta) => ruta.id),
+    [4, 1],
+  );
+  assert.ok(resultado.rutas.every((ruta) => ruta.distanciaMetros > 0));
+  assert.ok(resultado.rutas.every((ruta) => ruta.distanciaMetros < 2000));
+});
+
+test("cada ruta encontrada trae su trazado para dibujarlo en el mapa", async () => {
+  const resultado = await geoService.obtenerRutasCercanas({
+    latitud: -12.0464,
+    longitud: -77.0428,
+    radioMetros: 2000,
+  });
+
+  const web = resultado.rutas.find((ruta) => ruta.id === 4);
+  assert.deepEqual(JSON.parse(web.rutaGeometria), [
+    [-12.047, -77.043],
+    [-12.05, -77.04],
+  ]);
 });
 
 test("coordenadas fuera de rango se rechazan en vez de fingir un resultado", async () => {

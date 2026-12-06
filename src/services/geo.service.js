@@ -37,7 +37,17 @@ const aNumero = (valor) => {
   return Number.isFinite(numero) ? numero : null;
 };
 
+/** La web guarda el trazado como lista de [latitud, longitud], sin envoltura GeoJSON. */
+const esListaDeLaWeb = (geometria) => Array.isArray(geometria);
+
 function extraerPuntos(geojson) {
+  if (esListaDeLaWeb(geojson)) {
+    return extraerPuntos({
+      type: "LineString",
+      coordinates: geojson.map((par) => (Array.isArray(par) ? [par[1], par[0]] : par)),
+    });
+  }
+
   const puntos = [];
   const visitar = (nodo) => {
     if (!nodo || typeof nodo !== "object") return;
@@ -134,11 +144,12 @@ const formatearRuta = (ruta, distancia) => ({
   tiempoEstimadoMinutos: ruta.tiempoEstimadoMinutos,
   costo: aNumero(ruta.costo),
   distanciaMetros: Math.round(distancia),
+  rutaGeometria: ruta.rutaGeometria || null,
 });
 
 async function buscarConPostgis({ lat, lon, radio, maximo }) {
   const filas = await sequelize.query(
-    `SELECT r."id", r."nombre", r."distanciaKm", r."tiempoEstimadoMinutos", r."costo",
+    `SELECT r."id", r."nombre", r."distanciaKm", r."tiempoEstimadoMinutos", r."costo", r."rutaGeometria",
             o."id" AS "origenId", o."nombre" AS "origenNombre",
             d."id" AS "destinoId", d."nombre" AS "destinoNombre",
             ST_Distance(
@@ -149,6 +160,7 @@ async function buscarConPostgis({ lat, lon, radio, maximo }) {
      LEFT JOIN "Comunas" o ON o."id" = r."origenId"
      LEFT JOIN "Comunas" d ON d."id" = r."destinoId"
      WHERE r."rutaGeometria" IS NOT NULL
+       AND LEFT(BTRIM(r."rutaGeometria"), 1) = '{'
        AND ST_DWithin(
          ST_SetSRID(ST_GeomFromGeoJSON(r."rutaGeometria"), 4326)::geography,
          ST_SetSRID(ST_MakePoint(:longitud, :latitud), 4326)::geography,
@@ -170,6 +182,7 @@ async function buscarConPostgis({ lat, lon, radio, maximo }) {
         distanciaKm: fila.distanciaKm,
         tiempoEstimadoMinutos: fila.tiempoEstimadoMinutos,
         costo: fila.costo,
+        rutaGeometria: fila.rutaGeometria,
         origen: fila.origenId ? { id: fila.origenId, nombre: fila.origenNombre } : null,
         destino: fila.destinoId ? { id: fila.destinoId, nombre: fila.destinoNombre } : null,
       },
@@ -178,7 +191,7 @@ async function buscarConPostgis({ lat, lon, radio, maximo }) {
   );
 }
 
-async function buscarConJavascript({ lat, lon, radio, maximo }) {
+async function buscarConJavascript({ lat, lon, radio, maximo }, soloListasDeLaWeb = false) {
   const rutas = await rutaRepository.obtenerConGeometria();
   const resultados = [];
 
@@ -189,6 +202,7 @@ async function buscarConJavascript({ lat, lon, radio, maximo }) {
     } catch {
       continue;
     }
+    if (soloListasDeLaWeb && !esListaDeLaWeb(geojson)) continue;
     const puntos = extraerPuntos(geojson);
     if (puntos.length === 0) continue;
 
@@ -217,9 +231,16 @@ exports.obtenerRutasCercanas = async (filtros) => {
 
   if (await tienePostgis()) {
     try {
+      // PostGIS solo lee GeoJSON; las rutas trazadas en la web se miden en JavaScript.
+      const [conPostgis, deLaWeb] = await Promise.all([
+        buscarConPostgis(parametros),
+        buscarConJavascript(parametros, true),
+      ]);
       return {
         motor: "postgis",
-        rutas: await buscarConPostgis(parametros),
+        rutas: [...conPostgis, ...deLaWeb]
+          .sort((a, b) => a.distanciaMetros - b.distanciaMetros)
+          .slice(0, parametros.maximo),
       };
     } catch (error) {
       // Una geometría inválida no debe tumbar la búsqueda: se recalcula
