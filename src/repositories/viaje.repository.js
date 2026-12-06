@@ -151,7 +151,8 @@ exports.obtenerDisponiblesPasajero = async (pasajeroId) => {
   const idsConPasajero = viajesConPasajero.map((v) => v.viajeId);
 
   const where = {
-    estadoId: { [Op.in]: [ESTADOS_VIAJE.BUSCANDO, ESTADOS_VIAJE.ACEPTADO] },
+    estadoId: ESTADOS_VIAJE.ACEPTADO,
+    vehiculoId: { [Op.ne]: null },
   };
   if (idsConPasajero.length > 0) {
     where.id = { [Op.notIn]: idsConPasajero };

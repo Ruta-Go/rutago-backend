@@ -113,18 +113,20 @@ test("unirse a un viaje inexistente falla", async () => {
   await assert.rejects(() => viajeService.unirseAViaje(1, 90), /VIAJE_NO_ENCONTRADO/);
 });
 
-test("unirse solo se permite mientras el viaje busca o está aceptado", async () => {
-  viaje({ estadoId: ESTADOS_VIAJE.EN_CURSO });
-  await assert.rejects(() => viajeService.unirseAViaje(1, 90), /VIAJE_NO_DISPONIBLE/);
+test("unirse solo se permite en viajes aceptados", async () => {
+  for (const estado of ["BUSCANDO", "EN_CURSO"]) {
+    viaje({ estadoId: ESTADOS_VIAJE[estado] });
+    await assert.rejects(() => viajeService.unirseAViaje(1, 90), /VIAJE_NO_DISPONIBLE/);
+  }
 });
 
 test("unirse dos veces al mismo viaje falla", async () => {
-  viaje({ pasajeros: [{ pasajeroId: 100 }] });
+  viaje({ estadoId: ESTADOS_VIAJE.ACEPTADO, pasajeros: [{ pasajeroId: 100 }] });
   await assert.rejects(() => viajeService.unirseAViaje(1, 90), /YA_ES_PASAJERO/);
 });
 
 test("un pasajero con un viaje en curso no puede unirse a otro", async () => {
-  viaje();
+  viaje({ estadoId: ESTADOS_VIAJE.ACEPTADO });
   STATE.enCurso = { id: 9 };
   await assert.rejects(() => viajeService.unirseAViaje(1, 90), /PASAJERO_EN_VIAJE/);
   assert.equal(llamadas("agregar").length, 0);

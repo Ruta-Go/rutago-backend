@@ -35,7 +35,7 @@ const { ESTADOS_VIAJE } = require("../src/config/estados");
 function viajeCon(capacidad, ocupados) {
   return {
     id: 77,
-    estadoId: ESTADOS_VIAJE.BUSCANDO,
+    estadoId: ESTADOS_VIAJE.ACEPTADO,
     vehiculo: { capacidadPasajeros: capacidad },
     pasajeros: Array.from({ length: ocupados }, (_, indice) => ({
       pasajeroId: 500 + indice,
@@ -76,11 +76,28 @@ test("un vehículo sin capacidad declarada no acepta pasajeros", async () => {
   assert.equal(STATE.agregados.length, 0);
 });
 
-test("un viaje que aún no tiene vehículo acepta pasajeros", async () => {
-  STATE.viajes[77] = { ...viajeCon(0, 1), vehiculo: null };
+test("una solicitud sin conductor ni vehículo no acepta pasajeros", async () => {
+  STATE.viajes[77] = {
+    ...viajeCon(0, 1),
+    estadoId: ESTADOS_VIAJE.BUSCANDO,
+    vehiculo: null,
+  };
   STATE.agregados = [];
 
-  await viajeService.unirseAViaje(77, 90);
+  await assert.rejects(
+    () => viajeService.unirseAViaje(77, 90),
+    /VIAJE_NO_DISPONIBLE/,
+  );
+  assert.equal(STATE.agregados.length, 0);
+});
 
-  assert.equal(STATE.agregados.length, 1);
+test("un viaje aceptado sin vehículo asignado no acepta pasajeros", async () => {
+  STATE.viajes[77] = { ...viajeCon(4, 0), vehiculo: null };
+  STATE.agregados = [];
+
+  await assert.rejects(
+    () => viajeService.unirseAViaje(77, 90),
+    /VIAJE_NO_DISPONIBLE/,
+  );
+  assert.equal(STATE.agregados.length, 0);
 });

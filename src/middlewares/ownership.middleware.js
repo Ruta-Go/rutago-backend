@@ -158,15 +158,7 @@ exports.viajeCancelable = async (req, res, next) => {
   }
 
   if (req.usuario?.rolId === ROLES.PASAJERO) {
-    const pasajero = await pasajeroDe(req.usuario.id);
-    if (!pasajero) return noEncontrado(res, "No tienes perfil de pasajero.");
-    const inscripcion = await ViajePasajero.findOne({
-      where: { viajeId: req.params.id, pasajeroId: pasajero.id },
-    });
-    if (!inscripcion) {
-      return denegar(res, "No estás inscrito en ese viaje.");
-    }
-    return next();
+    return denegar(res, "Como pasajero puedes salir del viaje, pero no cancelarlo.");
   }
 
   return denegar(res);

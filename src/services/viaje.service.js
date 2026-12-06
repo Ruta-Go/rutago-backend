@@ -133,18 +133,17 @@ exports.unirseAViaje = async (viajeId, usuarioId) => {
   const { id: pasajeroId } = await obtenerPasajeroOFallar(usuarioId);
   const viaje = await obtenerViajeOFallar(viajeId);
 
-  if (!admiteCambioDePasajeros(viaje.estadoId)) throw new Error("VIAJE_NO_DISPONIBLE");
+  if (viaje.estadoId !== ESTADOS_VIAJE.ACEPTADO || !viaje.vehiculo) {
+    throw new Error("VIAJE_NO_DISPONIBLE");
+  }
   if (esPasajeroDe(viaje, pasajeroId)) throw new Error("YA_ES_PASAJERO");
 
   const enCurso = await viajeRepository.obtenerEnCursoPorPasajero(pasajeroId);
   if (enCurso) throw new Error("PASAJERO_EN_VIAJE");
 
-  // Sin vehículo todavía no hay límite: el cupo se revisa cuando el conductor acepta.
-  if (viaje.vehiculo) {
-    const capacidad = viaje.vehiculo.capacidadPasajeros || 0;
-    const ocupados = (viaje.pasajeros || []).length;
-    if (ocupados >= capacidad) throw new Error("VIAJE_SIN_CUPO");
-  }
+  const capacidad = viaje.vehiculo.capacidadPasajeros || 0;
+  const ocupados = (viaje.pasajeros || []).length;
+  if (ocupados >= capacidad) throw new Error("VIAJE_SIN_CUPO");
 
   await viajeRepository.agregarPasajero(viajeId, pasajeroId);
   return await viajeRepository.obtenerPorId(viajeId);
@@ -159,6 +158,15 @@ exports.bajarseDeViaje = async (viajeId, usuarioId) => {
   if (!admiteCambioDePasajeros(viaje.estadoId)) throw new Error("VIAJE_NO_PERMITE_BAJARSE");
 
   await viajeRepository.eliminarPasajero(viajeId, pasajeroId);
+
+  const quedaVacia =
+    viaje.estadoId === ESTADOS_VIAJE.BUSCANDO &&
+    !viaje.conductorId &&
+    (viaje.pasajeros || []).length <= 1;
+  if (quedaVacia) {
+    return await exports.actualizarEstado(viajeId, ESTADOS_VIAJE.CANCELADO);
+  }
+
   return await viajeRepository.obtenerPorId(viajeId);
 };
 
