@@ -1,4 +1,5 @@
 const { z } = require("zod");
+const { paginacion } = require("./paginacion.schema");
 
 const crear = z.object({
   usuarioId: z.coerce.number().int().positive("El usuario es obligatorio"),
@@ -30,4 +31,8 @@ const registrarPushToken = z.object({
   plataforma: z.enum(["ios", "android", "web", "desconocida"]).optional(),
 });
 
-module.exports = { crear, registrarPushToken };
+const listar = paginacion
+  .pick({ paginaActual: true, registrosPorPagina: true })
+  .extend({ soloNoLeidas: z.enum(["true", "false"]).optional() });
+
+module.exports = { crear, registrarPushToken, listar };

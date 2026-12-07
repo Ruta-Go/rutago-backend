@@ -5,6 +5,10 @@ const notificacionDto = require("../dtos/notificacion.dto");
 const tiempoReal = require("../services/tiempo-real.service");
 const pushTokenService = require("../services/pushToken.service");
 const { ESTADOS_VIAJE } = require("../config/estados");
+const {
+  calcularOffset,
+  formatearRespuestaPaginada,
+} = require("../helpers/paginacion.helper");
 
 const MENSAJES_ESTADO = {
   [ESTADOS_VIAJE.BUSCANDO]: "El viaje vuelve a estar disponible.",
@@ -60,6 +64,27 @@ exports.listar = async (usuarioId, soloNoLeidas = false) => {
     soloNoLeidas,
   );
   return notificaciones.map(notificacionDto.RespuestaNotificacionDto);
+};
+
+exports.listarPaginado = async (
+  usuarioId,
+  soloNoLeidas,
+  paginaActual = 1,
+  registrosPorPagina = 20,
+) => {
+  const limite = Math.max(1, parseInt(registrosPorPagina, 10) || 20);
+  const { count, rows } = await notificacionRepository.listarPorUsuarioPaginado(
+    usuarioId,
+    soloNoLeidas,
+    limite,
+    calcularOffset(paginaActual, limite),
+  );
+  return formatearRespuestaPaginada(
+    rows.map(notificacionDto.RespuestaNotificacionDto),
+    count,
+    paginaActual,
+    limite,
+  );
 };
 
 exports.contarNoLeidas = async (usuarioId) =>

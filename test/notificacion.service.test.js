@@ -45,6 +45,12 @@ injectar("../src/repositories/notificacion.repository", {
     guardadas.push(notificacion);
     return notificacion;
   },
+  listarPorUsuarioPaginado: async (usuarioId, soloNoLeidas, limit, offset) => {
+    const propias = guardadas.filter(
+      (n) => n.usuarioId === Number(usuarioId) && (!soloNoLeidas || !n.leida),
+    );
+    return { count: propias.length, rows: propias.slice(offset, offset + limit) };
+  },
   listarPorUsuario: async (usuarioId, soloNoLeidas) =>
     guardadas.filter(
       (n) => n.usuarioId === Number(usuarioId) && (!soloNoLeidas || !n.leida),
@@ -212,4 +218,20 @@ test("crear guarda la notificación aunque falle el envío push", async () => {
     console.warn = avisoOriginal;
     pushFalla = false;
   }
+});
+
+test("las notificaciones se pueden pedir por páginas", async () => {
+  const usuarioId = 9090;
+  for (let i = 0; i < 3; i += 1) {
+    await notificacionService.crear({ usuarioId, tipo: "general", titulo: `Aviso ${i}`, mensaje: "Mensaje" });
+  }
+
+  const primera = await notificacionService.listarPaginado(usuarioId, false, 1, "2");
+  assert.equal(primera.data.length, 2);
+  assert.equal(primera.paginacion.totalRegistros, 3);
+  assert.equal(primera.paginacion.tienePaginaSiguiente, true);
+
+  const segunda = await notificacionService.listarPaginado(usuarioId, false, 2, "2");
+  assert.equal(segunda.data.length, 1);
+  assert.equal(segunda.paginacion.tienePaginaSiguiente, false);
 });

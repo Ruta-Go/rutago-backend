@@ -111,7 +111,7 @@ exports.obtenerTodosConPaginacion = async (
   const where = {};
   if (q) where.id = { [Op.in]: await idsQueCoinciden(q) };
   if (estadoId) {
-    where.estadoId = parseInt(estadoId, 10);
+    where.estadoId = { [Op.in]: String(estadoId).split(",").map(Number) };
   }
   return await Viaje.findAndCountAll({
     where,

@@ -24,12 +24,13 @@ const aceptar = z.object({
     .optional(),
 });
 
+const listaDeEstados = z
+  .string()
+  .regex(/^[1-9]\d*(,[1-9]\d*)*$/, "El estado debe ser uno o varios números enteros positivos separados por coma")
+  .transform((texto) => texto.split(",").map(Number));
+
 const listar = paginacion.extend({
-  estadoId: z.coerce
-    .number()
-    .int()
-    .positive("El estado debe ser un número entero positivo")
-    .optional(),
+  estadoId: z.preprocess((valor) => (valor === undefined ? valor : String(valor)), listaDeEstados).optional(),
 });
 
 module.exports = { crear, aceptar, listar };

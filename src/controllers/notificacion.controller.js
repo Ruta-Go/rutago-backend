@@ -4,9 +4,19 @@ const notificacionService = require("../services/notificacion.service");
 const pushTokenService = require("../services/pushToken.service");
 
 exports.listar = async (req, res) => {
+  const { paginaActual, registrosPorPagina } = req.query;
   const soloNoLeidas = String(req.query.soloNoLeidas) === "true";
-  const data = await notificacionService.listar(req.usuario.id, soloNoLeidas);
-  res.json({ success: true, data });
+  if (!paginaActual) {
+    const data = await notificacionService.listar(req.usuario.id, soloNoLeidas);
+    return res.json({ success: true, data });
+  }
+  const resultado = await notificacionService.listarPaginado(
+    req.usuario.id,
+    soloNoLeidas,
+    paginaActual,
+    registrosPorPagina,
+  );
+  res.json({ success: true, data: resultado.data, paginacion: resultado.paginacion });
 };
 
 exports.contarNoLeidas = async (req, res) => {
