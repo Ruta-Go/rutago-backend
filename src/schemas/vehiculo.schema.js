@@ -1,4 +1,5 @@
 const { z } = require("zod");
+const { paginacion, idOpcional } = require("./paginacion.schema");
 
 const crear = z.object({
   placa: z
@@ -68,4 +69,6 @@ const actualizarUbicacion = z.object({
     .optional(),
 });
 
-module.exports = { crear, actualizar, actualizarUbicacion };
+const listar = paginacion.extend({ estadoId: idOpcional });
+
+module.exports = { crear, actualizar, actualizarUbicacion, listar };

@@ -1,4 +1,5 @@
 const { z } = require("zod");
+const { paginacion, idOpcional } = require("./paginacion.schema");
 
 // Una sola definición para registro y restablecimiento: evita que un flujo
 // acepte contraseñas más débiles que el otro.
@@ -98,7 +99,13 @@ const cambiarRol = z.object({
     .positive("El rol debe ser un número positivo"),
 });
 
+const listar = paginacion.extend({
+  rolId: idOpcional,
+  correo: z.string().trim().optional(),
+});
+
 module.exports = {
+  listar,
   conUsuario,
   registro,
   actualizarPerfil,

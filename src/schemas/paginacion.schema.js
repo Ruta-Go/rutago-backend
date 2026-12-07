@@ -8,4 +8,9 @@ const paginacion = z.object({
   sortOrder: z.enum(["ASC", "DESC"]).optional(),
 });
 
-module.exports = { paginacion };
+const idOpcional = z.preprocess(
+  (valor) => (valor === "" ? undefined : valor),
+  z.coerce.number().int().positive().optional(),
+);
+
+module.exports = { paginacion, idOpcional };
