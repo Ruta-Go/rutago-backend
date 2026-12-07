@@ -334,8 +334,15 @@ test("cancelar un viaje sin conductor no libera a nadie", async () => {
 test("la lista de viajes conserva el filtro por estado", () => {
   const viajeSchema = require("../src/schemas/viaje.schema");
   const resultado = viajeSchema.listar.parse({ paginaActual: "2", estadoId: "3", otro: "x" });
-  assert.deepEqual(resultado, { paginaActual: 2, estadoId: 3 });
+  assert.deepEqual(resultado, { paginaActual: 2, estadoId: [3] });
   assert.equal(viajeSchema.listar.safeParse({ estadoId: "abc" }).success, false);
+});
+
+test("la lista de viajes acepta varios estados separados por coma", () => {
+  const viajeSchema = require("../src/schemas/viaje.schema");
+  assert.deepEqual(viajeSchema.listar.parse({ estadoId: "4,5" }).estadoId, [4, 5]);
+  assert.equal(viajeSchema.listar.safeParse({ estadoId: "4,,5" }).success, false);
+  assert.equal(viajeSchema.listar.safeParse({ estadoId: "0" }).success, false);
 });
 
 test("aceptar con un vehículo que no alcanza para los inscritos falla sin cambiar nada", async () => {

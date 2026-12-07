@@ -25,7 +25,12 @@ const notificacionSchema = require("../schemas/notificacion.schema");
  *       401:
  *         description: No autenticado
  */
-router.get("/", authMiddleware.verificarToken, notificacionController.listar);
+router.get(
+  "/",
+  authMiddleware.verificarToken,
+  validarSchema(notificacionSchema.listar, "query"),
+  notificacionController.listar,
+);
 
 /**
  * @swagger
