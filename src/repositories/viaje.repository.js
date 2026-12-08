@@ -13,6 +13,7 @@ const {
   Pasajero,
 } = require("../models");
 const { ESTADOS_VIAJE } = require("../config/estados");
+const { columnaDeOrden } = require("../helpers/paginacion.helper");
 
 const conductorAttr = {
   model: Conductor,
@@ -65,6 +66,40 @@ const includeDefault = [
   { model: EstadoViaje, as: "estadoViaje", attributes: ["id", "nombre"] },
 ];
 
+// Función y no objeto: Sequelize modifica el include al usarlo y no se puede compartir.
+const usuarioSinCampos = () => ({ model: Usuario, as: "usuario", attributes: [] });
+
+/**
+ * La paginación con pasajeros (hasMany) arma una subconsulta que no ve las
+ * tablas unidas; por eso la búsqueda va aparte y la página filtra por id.
+ */
+const idsQueCoinciden = async (q) => {
+  const filas = await Viaje.findAll({
+    attributes: ["id"],
+    where: {
+      [Op.or]: [
+        { "$pasajeros.pasajero.usuario.nombres$": { [Op.iLike]: `%${q}%` } },
+        { "$pasajeros.pasajero.usuario.apellidos$": { [Op.iLike]: `%${q}%` } },
+        { "$conductor.usuario.nombres$": { [Op.iLike]: `%${q}%` } },
+        { "$conductor.usuario.apellidos$": { [Op.iLike]: `%${q}%` } },
+        { "$horario.ruta.nombre$": { [Op.iLike]: `%${q}%` } },
+      ],
+    },
+    include: [
+      {
+        model: ViajePasajero,
+        as: "pasajeros",
+        attributes: [],
+        include: [{ model: Pasajero, as: "pasajero", attributes: [], include: [usuarioSinCampos()] }],
+      },
+      { model: Conductor, as: "conductor", attributes: [], include: [usuarioSinCampos()] },
+      { model: Horario, as: "horario", attributes: [], include: [{ model: Ruta, as: "ruta", attributes: [] }] },
+    ],
+    raw: true,
+  });
+  return [...new Set(filas.map((fila) => fila.id))];
+};
+
 exports.obtenerTodosConPaginacion = async (
   limit,
   offset,
@@ -74,24 +109,16 @@ exports.obtenerTodosConPaginacion = async (
   estadoId,
 ) => {
   const where = {};
-  if (q) {
-    where[Op.or] = [
-      { "$pasajeros.pasajero.usuario.nombres$": { [Op.like]: `%${q}%` } },
-      { "$pasajeros.pasajero.usuario.apellidos$": { [Op.like]: `%${q}%` } },
-      { "$conductor.usuario.nombres$": { [Op.like]: `%${q}%` } },
-      { "$conductor.usuario.apellidos$": { [Op.like]: `%${q}%` } },
-      { "$horario.ruta.nombre$": { [Op.like]: `%${q}%` } },
-    ];
-  }
+  if (q) where.id = { [Op.in]: await idsQueCoinciden(q) };
   if (estadoId) {
-    where.estadoId = parseInt(estadoId, 10);
+    where.estadoId = { [Op.in]: String(estadoId).split(",").map(Number) };
   }
   return await Viaje.findAndCountAll({
     where,
     include: includeDefault,
     limit,
     offset,
-    order: [[sortBy, sortOrder]],
+    order: [[columnaDeOrden(Viaje, sortBy), sortOrder]],
     distinct: true,
   });
 };
@@ -124,7 +151,8 @@ exports.obtenerDisponiblesPasajero = async (pasajeroId) => {
   const idsConPasajero = viajesConPasajero.map((v) => v.viajeId);
 
   const where = {
-    estadoId: { [Op.in]: [ESTADOS_VIAJE.BUSCANDO, ESTADOS_VIAJE.ACEPTADO] },
+    estadoId: ESTADOS_VIAJE.ACEPTADO,
+    vehiculoId: { [Op.ne]: null },
   };
   if (idsConPasajero.length > 0) {
     where.id = { [Op.notIn]: idsConPasajero };
@@ -175,6 +203,49 @@ exports.obtenerEnCursoPorPasajero = async (pasajeroId) => {
       attributes: [],
     }],
     where: { estadoId: ESTADOS_VIAJE.EN_CURSO },
+  });
+};
+
+exports.contarPasajeros = async (viajeId) => {
+  return await ViajePasajero.count({ where: { viajeId } });
+};
+
+exports.obtenerActivoPorConductor = async (conductorId, exceptoViajeId) => {
+  const where = {
+    conductorId,
+    estadoId: [ESTADOS_VIAJE.ACEPTADO, ESTADOS_VIAJE.EN_CURSO],
+  };
+  if (exceptoViajeId) where.id = { [Op.ne]: exceptoViajeId };
+  return await Viaje.findOne({
+    where,
+    attributes: ["id"],
+  });
+};
+
+exports.obtenerActivoPorPasajero = async (pasajeroId) => {
+  return await Viaje.findOne({
+    include: [{
+      model: ViajePasajero,
+      as: "pasajeros",
+      where: { pasajeroId },
+      required: true,
+      attributes: [],
+    }],
+    where: {
+      estadoId: [ESTADOS_VIAJE.BUSCANDO, ESTADOS_VIAJE.ACEPTADO, ESTADOS_VIAJE.EN_CURSO],
+    },
+    attributes: ["id"],
+  });
+};
+
+exports.obtenerActivoPorVehiculo = async (vehiculoId) => {
+  return await Viaje.findOne({
+    where: {
+      vehiculoId,
+      estadoId: [ESTADOS_VIAJE.ACEPTADO, ESTADOS_VIAJE.EN_CURSO],
+    },
+    attributes: ["id"],
+    order: [["createdAt", "DESC"]],
   });
 };
 

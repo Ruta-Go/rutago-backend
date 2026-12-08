@@ -1,3 +1,4 @@
+const http = require("http");
 const express = require("express");
 const cors = require("cors");
 const rateLimit = require("express-rate-limit");
@@ -5,6 +6,8 @@ const swaggerUi = require("swagger-ui-express");
 const swaggerJsdoc = require("swagger-jsdoc");
 const config = require("./config");
 const errorHandler = require("./middlewares/error.middleware");
+const tiempoReal = require("./services/tiempo-real.service");
+const healthService = require("./services/health.service");
 
 const { sequelize } = require("./models");
 const authRoutes = require("./routes/auth.routes");
@@ -19,6 +22,7 @@ const viajeRoutes = require("./routes/viaje.routes");
 const rutaRoutes = require("./routes/ruta.routes");
 const horarioRoutes = require("./routes/horario.routes");
 const pasajeroRoutes = require("./routes/pasajero.routes");
+const notificacionRoutes = require("./routes/notificacion.routes");
 const tipoDocumentoRoutes = require("./routes/tipodocumento.routes");
 const estadoVehiculoRoutes = require("./routes/estadovehiculo.routes");
 const estadoConductorRoutes = require("./routes/estadoconductor.routes");
@@ -26,17 +30,36 @@ const estadoViajeRoutes = require("./routes/estadoviaje.routes");
 
 const app = express();
 
+app.set('trust proxy', 1);
+
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
   message: {
     success: false,
     message: "Demasiadas solicitudes, intente de nuevo más tarde",
+    statusCode: 429,
+    error: "Too Many Requests",
   },
 });
 
 app.use(express.json({ limit: "10kb" }));
-const origenesPermitidos = config.cors.origen.split(",");
+const origenesPermitidos = config.cors.origen
+  .split(",")
+  .map((origen) => origen.trim())
+  .filter(Boolean);
+
+// La terminación TLS la hace el proxy (Render/VPS). Este header sólo
+// refuerza HTTPS en el navegador; no redirigimos para no romper health checks.
+app.use((req, res, next) => {
+  if (config.entorno === "production") {
+    res.setHeader(
+      "Strict-Transport-Security",
+      "max-age=31536000; includeSubDomains",
+    );
+  }
+  next();
+});
 
 app.use(
   cors({
@@ -44,7 +67,8 @@ app.use(
       if (!origin || origenesPermitidos.includes(origin)) {
         callback(null, true);
       } else {
-        callback(new Error("No autorizado por CORS"));
+        // Sin cabecera CORS: el navegador bloquea el origen no permitido.
+        callback(null, false);
       }
     },
     credentials: true,
@@ -81,6 +105,7 @@ const swaggerOptions = {
       { name: "Estados Conductor", description: "Estados de conductores" },
       { name: "Estados Viaje", description: "Estados de viajes" },
       { name: "Tipos Documento", description: "Tipos de documento" },
+      { name: "Notificaciones", description: "Notificaciones internas por usuario" },
     ],
     servers: [
       {
@@ -109,6 +134,7 @@ const swaggerDocs = swaggerJsdoc(swaggerOptions);
 
 app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(swaggerDocs));
 app.use("/api/auth/login", authLimiter);
+app.use("/api/auth/refresh", authLimiter);
 app.use("/api/usuarios/registro", authLimiter);
 app.use("/api/usuarios/recuperar-contrasena", authLimiter);
 app.use("/api/usuarios/cambiar-contrasena", authLimiter);
@@ -125,9 +151,17 @@ app.use("/api/rutas", rutaRoutes);
 app.use("/api/horarios", horarioRoutes);
 app.use("/api/pasajeros", pasajeroRoutes);
 app.use("/api/tipos-documento", tipoDocumentoRoutes);
+app.use("/api/notificaciones", notificacionRoutes);
 app.use("/api/estados-vehiculo", estadoVehiculoRoutes);
 app.use("/api/estados-conductor", estadoConductorRoutes);
 app.use("/api/estados-viaje", estadoViajeRoutes);
+
+app.get("/api/health/db", async (req, res) => {
+  const estado = await healthService.verificarBase();
+  const ok =
+    estado.conectada && estado.tablas.Usuarios && estado.tablas.Rutas;
+  res.status(ok ? 200 : 503).json({ success: ok, ...estado });
+});
 
 app.get("/api/ping", (req, res) => {
   res.json({
@@ -143,8 +177,11 @@ const iniciarServidor = async () => {
     await sequelize.sync();
     console.log("Base de datos sincronizada (modo desarrollo).");
   }
-  app.listen(PORT, () => {
+  const servidor = http.createServer(app);
+  tiempoReal.adjuntar(servidor);
+  servidor.listen(PORT, () => {
     console.log(`Servidor corriendo en el puerto ${PORT}`);
+    console.log(`WebSocket autenticado disponible en /ws`);
   });
 };
 

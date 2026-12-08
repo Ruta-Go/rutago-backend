@@ -1,28 +1,12 @@
-const {
-  Conductor,
-  Usuario,
-  Rol,
-  EstadoConductor,
-} = require("../models");
-const usuarioAttr = {
-  model: Usuario,
-  as: "usuario",
-  attributes: [
-    "id",
-    "nombres",
-    "apellidos",
-    "correo",
-    "rolId",
-    "createdAt",
-    "updatedAt",
-  ],
-  include: [{ model: Rol, as: "rol", attributes: ["id", "nombreRol"] }],
-};
+const { Op } = require("sequelize");
+const { Conductor, Usuario, EstadoConductor } = require("../models");
+const { includeUsuario } = require("./usuario.repository");
+const { columnaDeOrden } = require("../helpers/paginacion.helper");
 
 exports.obtenerPorId = async (id) => {
   const conductor = await Conductor.findByPk(id, {
     include: [
-      usuarioAttr,
+      includeUsuario,
       {
         model: EstadoConductor,
         as: "estadoConductor",
@@ -38,7 +22,7 @@ exports.obtenerPorUsuario = async (usuarioId) => {
   return await Conductor.findOne({
     where: { usuarioId },
     include: [
-      usuarioAttr,
+      includeUsuario,
       {
         model: EstadoConductor,
         as: "estadoConductor",
@@ -48,8 +32,8 @@ exports.obtenerPorUsuario = async (usuarioId) => {
   });
 };
 
-exports.crear = async (datos) => {
-  return await Conductor.create(datos);
+exports.crear = async (datos, opciones = {}) => {
+  return await Conductor.create(datos, opciones);
 };
 
 exports.actualizar = async (id, datos) => {
@@ -81,16 +65,16 @@ exports.obtenerTodosConPaginacion = async (
   const where = {};
   if (q) {
     where[Op.or] = [
-      { licenciaConducir: { [Op.like]: `%${q}%` } },
-      { "$usuario.nombres$": { [Op.like]: `%${q}%` } },
-      { "$usuario.apellidos$": { [Op.like]: `%${q}%` } },
-      { "$usuario.correo$": { [Op.like]: `%${q}%` } },
+      { licenciaConducir: { [Op.iLike]: `%${q}%` } },
+      { "$usuario.nombres$": { [Op.iLike]: `%${q}%` } },
+      { "$usuario.apellidos$": { [Op.iLike]: `%${q}%` } },
+      { "$usuario.correo$": { [Op.iLike]: `%${q}%` } },
     ];
   }
   return await Conductor.findAndCountAll({
     where,
     include: [
-      usuarioAttr,
+      includeUsuario,
       {
         model: EstadoConductor,
         as: "estadoConductor",
@@ -99,7 +83,7 @@ exports.obtenerTodosConPaginacion = async (
     ],
     limit,
     offset,
-    order: [[sortBy, sortOrder]],
+    order: [[columnaDeOrden(Conductor, sortBy), sortOrder]],
     distinct: true,
   });
 };

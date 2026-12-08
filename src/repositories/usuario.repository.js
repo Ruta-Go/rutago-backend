@@ -1,4 +1,5 @@
 const {
+  sequelize,
   Usuario,
   Rol,
   Conductor,
@@ -6,9 +7,29 @@ const {
   Pasajero,
 } = require("../models");
 const { Op } = require("sequelize");
+const { columnaDeOrden } = require("../helpers/paginacion.helper");
 
-exports.buscarPorCorreo = async (correo) => {
-  return await Usuario.findOne({ where: { correo } });
+/** Datos públicos del usuario para incluir dentro de su perfil (conductor, pasajero o entidad). */
+exports.includeUsuario = {
+  model: Usuario,
+  as: "usuario",
+  attributes: [
+    "id",
+    "nombres",
+    "apellidos",
+    "correo",
+    "rolId",
+    "createdAt",
+    "updatedAt",
+  ],
+  include: [{ model: Rol, as: "rol", attributes: ["id", "nombreRol"] }],
+};
+
+/** Ejecuta `trabajo(transaction)`: si algo falla dentro, no se guarda nada. */
+exports.enTransaccion = (trabajo) => sequelize.transaction(trabajo);
+
+exports.buscarPorCorreo = async (correo, opciones = {}) => {
+  return await Usuario.findOne({ where: { correo }, ...opciones });
 };
 
 exports.buscarPorId = async (id) => {
@@ -36,14 +57,14 @@ exports.buscarTodosConPaginacion = async (
   }
 
   if (filtros.correo) {
-    where.correo = { [Op.like]: `%${filtros.correo}%` };
+    where.correo = { [Op.iLike]: `%${filtros.correo}%` };
   }
 
   if (filtros.q) {
     where[Op.or] = [
-      { nombres: { [Op.like]: `%${filtros.q}%` } },
-      { apellidos: { [Op.like]: `%${filtros.q}%` } },
-      { correo: { [Op.like]: `%${filtros.q}%` } },
+      { nombres: { [Op.iLike]: `%${filtros.q}%` } },
+      { apellidos: { [Op.iLike]: `%${filtros.q}%` } },
+      { correo: { [Op.iLike]: `%${filtros.q}%` } },
     ];
   }
 
@@ -57,25 +78,38 @@ exports.buscarTodosConPaginacion = async (
     ],
     limit,
     offset,
-    order: [[sortBy, sortOrder]],
+    order: [[columnaDeOrden(Usuario, sortBy), sortOrder]],
     distinct: true,
   });
 };
 
-exports.guardarUsuario = async (datosUsuario) => {
-  return await Usuario.create(datosUsuario);
+exports.guardarUsuario = async (datosUsuario, opciones = {}) => {
+  return await Usuario.create(datosUsuario, opciones);
 };
+
+const CAMPOS_ACTUALIZABLES = new Set([
+  "nombres",
+  "apellidos",
+  "correo",
+  "activo",
+]);
 
 exports.actualizarDatos = async (id, datos) => {
   const usuario = await Usuario.findByPk(id);
   if (!usuario) throw new Error("USUARIO_NO_ENCONTRADO");
-  return await usuario.update(datos);
+
+  const cambios = Object.fromEntries(
+    Object.entries(datos || {}).filter(([campo]) =>
+      CAMPOS_ACTUALIZABLES.has(campo),
+    ),
+  );
+  return await usuario.update(cambios);
 };
 
-exports.actualizarRol = async (id, rolId) => {
-  const usuario = await Usuario.findByPk(id);
+exports.actualizarRol = async (id, rolId, opciones = {}) => {
+  const usuario = await Usuario.findByPk(id, opciones);
   if (!usuario) throw new Error("USUARIO_NO_ENCONTRADO");
-  return await usuario.update({ rolId });
+  return await usuario.update({ rolId }, opciones);
 };
 
 exports.eliminarUsuario = async (id) => {

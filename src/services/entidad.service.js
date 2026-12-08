@@ -1,11 +1,11 @@
 const entidadRepository = require("../repositories/entidad.repository");
 const usuarioRepository = require("../repositories/usuario.repository");
+const usuarioService = require("./usuario.service");
 const { ROLES, NOMBRES_ROL } = require("../config/roles");
 const {
   formatearRespuestaPaginada,
   calcularOffset,
 } = require("../helpers/paginacion.helper");
-const { encriptar } = require("../helpers/encriptarPassword");
 
 exports.obtenerTodos = async (
   paginaActual = 1,
@@ -89,29 +89,17 @@ exports.eliminar = async (id) => {
   return await entidadRepository.eliminar(id);
 };
 
-exports.crearConUsuario = async (datos) => {
-  const { datosUsuario, datosPerfil } = datos;
-
-  const usuarioExiste = await usuarioRepository.buscarPorCorreo(
-    datosUsuario.correo,
-  );
-  if (usuarioExiste) throw new Error("EL_CORREO_YA_EXISTE");
-
-  const contrasenaEncriptada = await encriptar(datosUsuario.contrasena);
-  const nuevoUsuario = await usuarioRepository.guardarUsuario({
-    nombres: datosUsuario.nombres,
-    apellidos: datosUsuario.apellidos,
-    correo: datosUsuario.correo,
-    contrasena: contrasenaEncriptada,
-    rolId: ROLES.ENTIDAD,
+exports.crearConUsuario = async ({ datosUsuario, datosPerfil }) =>
+  usuarioRepository.enTransaccion(async (transaction) => {
+    const nuevoUsuario = await usuarioService.crearConRol(datosUsuario, ROLES.ENTIDAD, { transaction });
+    const entidad = await entidadRepository.crearEntidad(
+      {
+        usuarioId: nuevoUsuario.id,
+        razonSocial: datosPerfil.razonSocial,
+        nit: datosPerfil.nit,
+        telefonoContacto: datosPerfil.telefonoContacto,
+      },
+      { transaction },
+    );
+    return { usuario: nuevoUsuario, entidad };
   });
-
-  const entidad = await entidadRepository.crearEntidad({
-    usuarioId: nuevoUsuario.id,
-    razonSocial: datosPerfil.razonSocial,
-    nit: datosPerfil.nit,
-    telefonoContacto: datosPerfil.telefonoContacto,
-  });
-
-  return { usuario: nuevoUsuario, entidad };
-};

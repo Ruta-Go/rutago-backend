@@ -1,4 +1,6 @@
 const vehiculoRepository = require("../repositories/vehiculo.repository");
+const viajeRepository = require("../repositories/viaje.repository");
+const tiempoReal = require("./tiempo-real.service");
 const {
   formatearRespuestaPaginada,
   calcularOffset,
@@ -7,30 +9,32 @@ const { ESTADOS_VEHICULO } = require("../config/estados");
 
 const ESTADOS_VALIDOS_VEHICULO = Object.values(ESTADOS_VEHICULO);
 
-const validarVehiculoPayload = async (datos) => {
-  const {
-    placa,
-    marca,
-    modelo,
-    color,
-    capacidadPasajeros,
-    entidadId,
-    estadoId,
-  } = datos;
+const CAMPOS_VEHICULO = [
+  "placa",
+  "marca",
+  "modelo",
+  "color",
+  "capacidadPasajeros",
+  "entidadId",
+  "estadoId",
+  "latitud",
+  "longitud",
+];
 
-  if (!placa || !marca || !modelo || !color) {
-    throw new Error("PLACA_MARCA_MODELO_Y_COLOR_SON_OBLIGATORIOS");
-  }
+const soloCamposEnviados = (datos) =>
+  Object.fromEntries(
+    CAMPOS_VEHICULO.filter((campo) => datos[campo] !== undefined).map((campo) => [
+      campo,
+      datos[campo],
+    ]),
+  );
 
-  if (capacidadPasajeros == null || Number(capacidadPasajeros) <= 0) {
-    throw new Error("CAPACIDAD_INVALIDA");
-  }
-
-  if (estadoId && !ESTADOS_VALIDOS_VEHICULO.includes(Number(estadoId))) {
+/** El formato lo valida el esquema Zod; aquí solo las reglas que dependen de datos guardados. */
+const validarReglasVehiculo = async ({ estadoId, entidadId }) => {
+  if (estadoId !== undefined && !ESTADOS_VALIDOS_VEHICULO.includes(Number(estadoId))) {
     throw new Error("ESTADO_VEHICULO_INVALIDO");
   }
-
-  if (entidadId) {
+  if (entidadId !== undefined) {
     const entidad = await vehiculoRepository.obtenerEntidadPorId(entidadId);
     if (!entidad) throw new Error("ENTIDAD_NO_ENCONTRADA");
   }
@@ -84,45 +88,50 @@ exports.obtenerUbicacion = async (id) => {
   };
 };
 
+/** Avisa a los pasajeros del viaje activo; si falla, la ubicación ya quedó guardada. */
+const difundirUbicacion = async (vehiculoId, datos, ultimaActualizacion) => {
+  try {
+    const viajeActivo = await viajeRepository.obtenerActivoPorVehiculo(vehiculoId);
+    tiempoReal.publicarUbicacion(
+      vehiculoId,
+      {
+        latitud: Number(datos.latitud),
+        longitud: Number(datos.longitud),
+        estadoId: Number(datos.estadoId),
+        velocidadActual:
+          datos.velocidadActual === undefined ? null : Number(datos.velocidadActual),
+        ultimaActualizacion,
+      },
+      viajeActivo?.id || null,
+    );
+  } catch (error) {
+    console.warn("[vehiculos] no se pudo difundir la ubicación:", error.message);
+  }
+};
+
 exports.actualizarUbicacion = async (id, datos) => {
-  const { latitud, longitud, estadoId } = datos;
-  return await vehiculoRepository.actualizarVehiculo(id, {
+  const { latitud, longitud, estadoId, velocidadActual } = datos;
+  const cambios = {
     latitud,
     longitud,
     estadoId,
     ultimaActualizacion: new Date(),
-  });
+  };
+  if (velocidadActual !== undefined) cambios.velocidadActual = velocidadActual;
+  const vehiculo = await vehiculoRepository.actualizarVehiculo(id, cambios);
+  await difundirUbicacion(id, datos, vehiculo.ultimaActualizacion);
+  return vehiculo;
 };
 
 exports.crearVehiculo = async (datos) => {
-  const datosPermitidos = {
-    placa: datos.placa,
-    marca: datos.marca,
-    modelo: datos.modelo,
-    color: datos.color,
-    capacidadPasajeros: datos.capacidadPasajeros,
-    entidadId: datos.entidadId,
-    estadoId: datos.estadoId,
-    latitud: datos.latitud,
-    longitud: datos.longitud,
-  };
-  await validarVehiculoPayload(datosPermitidos);
+  const datosPermitidos = soloCamposEnviados(datos);
+  await validarReglasVehiculo(datosPermitidos);
   return await vehiculoRepository.crearVehiculo(datosPermitidos);
 };
 
 exports.actualizarVehiculo = async (id, datos) => {
-  const datosPermitidos = {
-    placa: datos.placa,
-    marca: datos.marca,
-    modelo: datos.modelo,
-    color: datos.color,
-    capacidadPasajeros: datos.capacidadPasajeros,
-    entidadId: datos.entidadId,
-    estadoId: datos.estadoId,
-    latitud: datos.latitud,
-    longitud: datos.longitud,
-  };
-  await validarVehiculoPayload(datosPermitidos);
+  const datosPermitidos = soloCamposEnviados(datos);
+  await validarReglasVehiculo(datosPermitidos);
   return await vehiculoRepository.actualizarVehiculo(id, datosPermitidos);
 };
 

@@ -1,6 +1,15 @@
 const { z } = require("zod");
+const { paginacion, idOpcional } = require("./paginacion.schema");
 
-const registro = z.object({
+// Una sola definición para registro y restablecimiento: evita que un flujo
+// acepte contraseñas más débiles que el otro.
+const contrasenaSegura = z
+  .string({ required_error: "La contraseña es obligatoria" })
+  .min(8, "La contraseña debe tener al menos 8 caracteres")
+  .regex(/[A-Za-z]/, "La contraseña debe contener al menos una letra")
+  .regex(/[0-9]/, "La contraseña debe contener al menos un número");
+
+const camposUsuario = {
   nombres: z
     .string({ required_error: "El nombre es obligatorio" })
     .trim()
@@ -16,10 +25,22 @@ const registro = z.object({
     .trim()
     .email("Debe proporcionar un correo electrónico válido")
     .transform((v) => v.toLowerCase()),
-  contrasena: z
-    .string({ required_error: "La contraseña es obligatoria" })
-    .min(6, "La contraseña debe tener al menos 6 caracteres"),
-  rolId: z.coerce.number().int().positive().optional(),
+  contrasena: contrasenaSegura,
+};
+
+/** Alta de un usuario junto con su perfil: el service recibe por separado los datos de cada tabla. */
+const conUsuario = (camposPerfil) =>
+  z
+    .object({ ...camposUsuario, ...camposPerfil })
+    .transform(({ nombres, apellidos, correo, contrasena, ...datosPerfil }) => ({
+      datosUsuario: { nombres, apellidos, correo, contrasena },
+      datosPerfil,
+    }));
+
+const registro = z.object({
+  ...camposUsuario,
+  // El registro público SIEMPRE crea pasajeros. El rol se asigna
+  // únicamente desde el endpoint administrativo /:id/rol.
   telefono: z.string().optional(),
   direccion: z.string().optional(),
   tipoDocumentoId: z.coerce.number().int().positive().optional(),
@@ -27,6 +48,8 @@ const registro = z.object({
   fechaNacimiento: z.string().optional(),
 });
 
+// Campos que el propio usuario puede cambiar de su perfil.
+// Nunca rolId, activo, contrasena ni cualquier otro campo sensible.
 const actualizarPerfil = z.object({
   nombres: z.string().trim().min(2).max(50).optional(),
   apellidos: z.string().trim().min(2).max(50).optional(),
@@ -36,8 +59,15 @@ const actualizarPerfil = z.object({
     .email()
     .transform((v) => v.toLowerCase())
     .optional(),
-  contrasena: z.string().min(6).optional(),
-  rolId: z.coerce.number().int().positive().optional(),
+});
+
+const actualizarAdministrador = actualizarPerfil.extend({
+  activo: z.boolean().optional(),
+});
+
+const cambiarContrasenaPerfil = z.object({
+  contrasenaActual: z.string().min(1, "La contraseña actual es obligatoria"),
+  nuevaContrasena: contrasenaSegura,
 });
 
 const recuperarContrasena = z.object({
@@ -48,13 +78,18 @@ const recuperarContrasena = z.object({
     .transform((v) => v.toLowerCase()),
 });
 
+const verificarTokenRecuperacion = z.object({
+  token: z
+    .string({ required_error: "El token es obligatorio" })
+    .trim()
+    .min(1, "El token es obligatorio"),
+});
+
 const cambiarContrasena = z.object({
   token: z
     .string({ required_error: "El token es obligatorio" })
     .min(1, "El token es obligatorio"),
-  nuevaContrasena: z
-    .string({ required_error: "La nueva contraseña es obligatoria" })
-    .min(6, "La nueva contraseña debe tener al menos 6 caracteres"),
+  nuevaContrasena: contrasenaSegura,
 });
 
 const cambiarRol = z.object({
@@ -64,10 +99,20 @@ const cambiarRol = z.object({
     .positive("El rol debe ser un número positivo"),
 });
 
+const listar = paginacion.extend({
+  rolId: idOpcional,
+  correo: z.string().trim().optional(),
+});
+
 module.exports = {
+  listar,
+  conUsuario,
   registro,
   actualizarPerfil,
+  actualizarAdministrador,
+  cambiarContrasenaPerfil,
   recuperarContrasena,
   cambiarContrasena,
   cambiarRol,
+  verificarTokenRecuperacion,
 };

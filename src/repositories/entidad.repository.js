@@ -1,23 +1,11 @@
 const { Op } = require("sequelize");
-const { Entidad, Usuario, Rol } = require("../models");
-const usuarioAttr = {
-  model: Usuario,
-  as: "usuario",
-  attributes: [
-    "id",
-    "nombres",
-    "apellidos",
-    "correo",
-    "rolId",
-    "createdAt",
-    "updatedAt",
-  ],
-  include: [{ model: Rol, as: "rol", attributes: ["id", "nombreRol"] }],
-};
+const { Entidad, Usuario } = require("../models");
+const { includeUsuario } = require("./usuario.repository");
+const { columnaDeOrden } = require("../helpers/paginacion.helper");
 
 exports.obtenerPorId = async (id) => {
   const entidad = await Entidad.findByPk(id, {
-    include: [usuarioAttr],
+    include: [includeUsuario],
   });
   if (!entidad) throw new Error("ENTIDAD_NO_ENCONTRADA");
   return entidad;
@@ -26,12 +14,12 @@ exports.obtenerPorId = async (id) => {
 exports.obtenerPorUsuario = async (usuarioId) => {
   return await Entidad.findOne({
     where: { usuarioId },
-    include: [usuarioAttr],
+    include: [includeUsuario],
   });
 };
 
-exports.crearEntidad = async (datos) => {
-  return await Entidad.create(datos);
+exports.crearEntidad = async (datos, opciones = {}) => {
+  return await Entidad.create(datos, opciones);
 };
 
 exports.actualizarEntidad = async (id, datos) => {
@@ -57,19 +45,19 @@ exports.obtenerTodosConPaginacion = async (
   const where = {};
   if (q) {
     where[Op.or] = [
-      { razonSocial: { [Op.like]: `%${q}%` } },
-      { nit: { [Op.like]: `%${q}%` } },
-      { telefonoContacto: { [Op.like]: `%${q}%` } },
-      { "$usuario.nombres$": { [Op.like]: `%${q}%` } },
-      { "$usuario.correo$": { [Op.like]: `%${q}%` } },
+      { razonSocial: { [Op.iLike]: `%${q}%` } },
+      { nit: { [Op.iLike]: `%${q}%` } },
+      { telefonoContacto: { [Op.iLike]: `%${q}%` } },
+      { "$usuario.nombres$": { [Op.iLike]: `%${q}%` } },
+      { "$usuario.correo$": { [Op.iLike]: `%${q}%` } },
     ];
   }
   return await Entidad.findAndCountAll({
     where,
-    include: [usuarioAttr],
+    include: [includeUsuario],
     limit,
     offset,
-    order: [[sortBy, sortOrder]],
+    order: [[columnaDeOrden(Entidad, sortBy), sortOrder]],
     distinct: true,
   });
 };

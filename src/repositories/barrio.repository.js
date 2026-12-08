@@ -1,5 +1,6 @@
 const { Op } = require("sequelize");
 const { Barrio, Comuna } = require("../models");
+const { columnaDeOrden } = require("../helpers/paginacion.helper");
 
 exports.obtenerPorId = async (id) => {
   const barrio = await Barrio.findByPk(id, {
@@ -54,14 +55,14 @@ exports.obtenerTodosConPaginacion = async (
     where.comunaId = Number(filtros.comunaId);
   }
   if (filtros.q) {
-    where.nombre = { [Op.like]: `%${filtros.q}%` };
+    where.nombre = { [Op.iLike]: `%${filtros.q}%` };
   }
   return await Barrio.findAndCountAll({
     where,
     include: [{ model: Comuna, as: "comuna" }],
     limit,
     offset,
-    order: [[sortBy, sortOrder]],
+    order: [[columnaDeOrden(Barrio, sortBy), sortOrder]],
     distinct: true,
   });
 };

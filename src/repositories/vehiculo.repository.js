@@ -6,6 +6,7 @@ const {
   Usuario,
   Rol,
 } = require("../models");
+const { columnaDeOrden } = require("../helpers/paginacion.helper");
 const includeEntidad = {
   model: Entidad,
   as: "entidad",
@@ -34,10 +35,10 @@ exports.obtenerTodosConPaginacion = async (
   const where = {};
   if (q) {
     where[Op.or] = [
-      { placa: { [Op.like]: `%${q}%` } },
-      { marca: { [Op.like]: `%${q}%` } },
-      { modelo: { [Op.like]: `%${q}%` } },
-      { color: { [Op.like]: `%${q}%` } },
+      { placa: { [Op.iLike]: `%${q}%` } },
+      { marca: { [Op.iLike]: `%${q}%` } },
+      { modelo: { [Op.iLike]: `%${q}%` } },
+      { color: { [Op.iLike]: `%${q}%` } },
     ];
   }
   if (estadoId) {
@@ -48,7 +49,7 @@ exports.obtenerTodosConPaginacion = async (
     where,
     limit,
     offset,
-    order: [[sortBy, sortOrder]],
+    order: [[columnaDeOrden(Vehiculo, sortBy), sortOrder]],
     distinct: true,
   });
 };

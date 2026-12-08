@@ -1,4 +1,5 @@
 const { z } = require("zod");
+const { paginacion } = require("./paginacion.schema");
 
 const crear = z.object({
   rutaId: z.coerce
@@ -15,4 +16,21 @@ const crear = z.object({
     .optional(),
 });
 
-module.exports = { crear };
+const aceptar = z.object({
+  vehiculoId: z.coerce
+    .number()
+    .int()
+    .positive("El vehículo debe ser un número entero positivo")
+    .optional(),
+});
+
+const listaDeEstados = z
+  .string()
+  .regex(/^[1-9]\d*(,[1-9]\d*)*$/, "El estado debe ser uno o varios números enteros positivos separados por coma")
+  .transform((texto) => texto.split(",").map(Number));
+
+const listar = paginacion.extend({
+  estadoId: z.preprocess((valor) => (valor === undefined ? valor : String(valor)), listaDeEstados).optional(),
+});
+
+module.exports = { crear, aceptar, listar };

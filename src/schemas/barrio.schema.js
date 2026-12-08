@@ -1,4 +1,5 @@
 const { z } = require("zod");
+const { paginacion, idOpcional } = require("./paginacion.schema");
 
 const crear = z.object({
   nombre: z
@@ -17,4 +18,6 @@ const actualizar = z.object({
   comunaId: z.coerce.number().int().positive().optional(),
 });
 
-module.exports = { crear, actualizar };
+const listar = paginacion.extend({ comunaId: idOpcional });
+
+module.exports = { crear, actualizar, listar };

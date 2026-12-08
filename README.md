@@ -103,6 +103,7 @@ rutago-backend/
 ```bash
 npm start          # Iniciar servidor (producción)
 npm run dev        # Iniciar con nodemon (desarrollo)
+npm test           # Pruebas unitarias con Jest (18/18)
 ```
 
 ---
@@ -134,11 +135,16 @@ El frontend se sirve desde el mismo dominio VPS. Las peticiones a `/api` son red
 
 ## 🔗 URLs activas
 
-| Servicio | URL                                         |
-| -------- | ------------------------------------------- |
-| Frontend | https://rutago.seminario1.eleueleo.com/     |
-| Backend  | https://rutago.seminario1.eleueleo.com/api  |
-| Swagger  | http://localhost:8082/api/docs (solo local) |
+| Servicio            | URL                                                  | Verificación                 |
+| ------------------- | ---------------------------------------------------- | ---------------------------- |
+| Frontend (VPS)      | https://rutago.seminario1.eleueleo.com/              | Dominio vencido (Hostinger) — no disponible |
+| Backend (Render)    | https://rutago-backend-a303.onrender.com/api         | `GET /api/ping` → 200          |
+| Backend (VPS, proxy)| https://rutago.seminario1.eleueleo.com/api           | Dominio vencido (Hostinger) — no disponible |
+| Swagger             | http://localhost:8082/api/docs (solo local)          | —                            |
+
+Verificación local: npm run check:env valida las variables obligatorias sin imprimir valores.
+
+La URL definitiva de producción debe acordarse entre Render y el VPS/dominio. El móvil usa `EXPO_PUBLIC_API_URL` para apuntar al backend elegido.
 
 ---
 
@@ -190,9 +196,16 @@ USER_DB=postgres
 DB_PASSWORD=tu_contrasena_segura
 DB_NAME=rutago_db
 CORS_ORIGIN=http://localhost:5173
+FRONTEND_URL=http://localhost:5173
 JWT_SECRET=tu_clave_super_secreta
 JWT_EXPIRES_IN=8h
 JWT_REFRESH_EXPIRES_IN=7d
+
+# Recuperación de contraseña (producción requiere proveedor)
+EMAIL_API_KEY=tu_api_key_de_resend
+EMAIL_FROM=RutaGo <no-responder@tu-dominio.com>
+PASSWORD_RESET_URL=http://localhost:5173/recuperar-password
+# Para deep link móvil: rutagomobile://recuperar-password
 ```
 
 Opcional — solo si se migrarán datos históricos desde una base MySQL previa:
@@ -224,6 +237,10 @@ npx sequelize-cli db:migrate:undo
 npx sequelize-cli db:migrate:undo --name 20260704000001-create-estados-vehiculo.js
 ```
 
+> `20261118000001-create-notificaciones.js` es **aditiva**: crea `Notificaciones` sólo si no existe,
+> no altera tablas con datos y su `down` está deliberadamente inactivo para no borrar historial.
+> No se ejecutó contra producción durante este desarrollo.
+
 ### Migración de datos históricos (opcional)
 
 Si existe una base MySQL previa, el script `scripts/migrate-mysql-to-pg.js` copia los datos históricos a PostgreSQL de forma idempotente (no duplica registros).
@@ -247,11 +264,16 @@ npm start
 
 ### Autenticación
 
-| Método | Ruta                               | Descripción          |
-| ------ | ---------------------------------- | -------------------- |
-| POST   | /api/usuarios/login                | Iniciar sesión       |
-| POST   | /api/usuarios/registro             | Registrar usuario    |
-| POST   | /api/usuarios/recuperar-contrasena | Recuperar contraseña |
+| Método | Ruta                               | Descripción                                   |
+| ------ | ---------------------------------- | --------------------------------------------- |
+| POST   | /api/auth/login                    | Iniciar sesión                                |
+| POST   | /api/auth/refresh                  | Renovar access token con refresh token        |
+| GET    | /api/auth/verificar-token          | Verificar validez del access token            |
+| POST   | /api/usuarios/registro             | Registrar usuario (siempre rol `PASAJERO`)    |
+| POST   | /api/usuarios/recuperar-contrasena | Solicitar enlace de recuperación              |
+| POST   | /api/usuarios/cambiar-contrasena   | Restablecer contraseña con token de un solo uso |
+
+Todas las respuestas usan el sobre `{ "success": boolean, "data"?: ..., "message"?: string }`. El token de recuperación se guarda hasheado (SHA-256) y el enlace se construye con `PASSWORD_RESET_URL` o `FRONTEND_URL`.
 
 ### Usuarios
 
@@ -262,9 +284,9 @@ npm start
 | POST   | /api/usuarios                 | Admin | Crear usuario                             |
 | PUT    | /api/usuarios/:id             | Admin | Actualizar usuario                        |
 | DELETE | /api/usuarios/:id             | Admin | Eliminar usuario                          |
-| GET    | /api/usuarios/verificar-token | Auth  | Verificar validez del token               |
 | GET    | /api/usuarios/me/perfil       | Auth  | Obtener perfil del usuario autenticado    |
 | PUT    | /api/usuarios/me/perfil       | Auth  | Actualizar perfil del usuario autenticado |
+| PUT    | /api/usuarios/me/contrasena   | Auth  | Cambiar contraseña autenticado            |
 | PUT    | /api/usuarios/:id/rol         | Admin | Cambiar rol de un usuario                 |
 
 ### Vehículos
@@ -322,6 +344,7 @@ Endpoints destacados adicionales:
 | Método | Ruta                               | Roles | Descripción              |
 | ------ | ---------------------------------- | ----- | ------------------------ |
 | GET    | /api/rutas/destino/:destino        | Auth  | Buscar rutas por destino |
+| POST   | /api/rutas/cercanas                | Auth  | Rutas por distancia real a una coordenada |
 | GET    | /api/horarios/ruta/:rutaId         | Auth  | Horarios de una ruta     |
 | GET    | /api/horarios/vehiculo/:vehiculoId | Auth  | Horarios de un vehículo  |
 
@@ -336,7 +359,42 @@ Endpoints destacados adicionales:
 | DELETE | /api/viajes/:id        | Admin      | Eliminar viaje                    |
 | PATCH  | /api/viajes/:id/estado | Admin/Cond | Cambiar estado del viaje          |
 | POST   | /api/viajes/:id/unirse | Pasajero   | Unirse a un viaje como pasajero   |
-| GET    | /api/viajes/mis-viajes | Auth       | Obtener viajes del usuario actual |
+| GET    | /api/viajes/me/mis-viajes | Auth     | Obtener viajes del usuario actual |
+
+### Notificaciones internas
+
+| Método | Ruta                          | Roles  | Descripción                                  |
+| ------ | ----------------------------- | ------ | -------------------------------------------- |
+| GET    | /api/notificaciones           | Auth   | Notificaciones propias (`?soloNoLeidas=true`) |
+| GET    | /api/notificaciones/no-leidas | Auth   | Cantidad de no leídas                        |
+| PATCH  | /api/notificaciones/:id/leida | Auth   | Marcar como leída (sólo la propia)           |
+| POST   | /api/notificaciones           | Admin  | Crear una notificación real para un usuario  |
+
+Se generan automáticamente, a partir de hechos reales del sistema: al aceptarse/iniciarse/finalizarse/cancelarse un viaje se avisa a los participantes (excluyendo a quien ejecuta la acción), y al unirse un pasajero se avisa al conductor. Cada alta se persiste y además se difunde por WebSocket como `notificacion`. No hay correos ni push del sistema operativo: eso seguiría dependiendo de credenciales externas.
+
+### Tiempo real y geoespacial
+
+El seguimiento no duplica el REST de GPS ya existente (`GET/PUT /api/vehiculos/:id/ubicacion`).
+Sólo agrega difusión en tiempo real y búsqueda por proximidad sobre `Rutas.rutaGeometria`
+(columna `TEXT` con GeoJSON que ya existe, sin migraciones nuevas):
+
+- **WebSocket autenticado:** `ws(s)://<host>/ws?token=<accessToken>`. Se rechaza refresh token,
+  token inválido y usuario inactivo. El rol se vuelve a leer de la BD en el handshake.
+- **Salas autorizadas:** `usuario:<id>` (sólo el propio), `rol:<id>` (sólo el propio),
+  `vehiculo:<id>` y `viaje:<id>` (según propiedad real en BD: conductor asignado,
+  pasajero inscrito, entidad propietaria o administrador).
+- **Mensajes del cliente:** `{ "tipo": "suscribirse", "sala": "viaje:12" }` y
+  `{ "tipo": "desuscribirse", "sala": "viaje:12" }`.
+- **Eventos del servidor:** `conectado`, `suscrito`, `desuscrito`, `error`,
+  `ubicacion`, `notificacion` y `notificacion_leida`.
+- **GPS real:** cada `PUT /api/vehiculos/:id/ubicacion` persiste latitud, longitud,
+  velocidad y fecha, y publica el evento `ubicacion` a la sala del vehículo y del viaje activo.
+  Si no hay viaje activo, no se inventa receptor: el evento queda sólo en la sala del vehículo.
+- **`POST /api/rutas/cercanas`:** body `{ latitud, longitud, radioMetros?, limite? }`.
+  Usa PostGIS (`ST_DWithin` + `ST_Distance`) cuando la extensión está instalada; si no, calcula
+  distancia haversine sobre el GeoJSON guardado. La respuesta indica `motor: "postgis"` o
+  `"javascript"` para no confundir al cliente. No se ejecuta `CREATE EXTENSION` automáticamente:
+  si se quiere PostGIS, el administrador de BD debe habilitarlo fuera de la aplicación.
 
 ---
 
@@ -395,6 +453,10 @@ El pipeline ejecuta migraciones (estructura + catálogos) automáticamente antes
 ### ✅ Completado
 
 - Sistema de autenticación con JWT (login, registro, verificación de token, refresh).
+- Seguridad reforzada: rol asignado por servidor en registro, contraseñas 8+letra+número,
+  tokens de recuperación hasheados, refresh rechazado como access, rate limit en `/auth/refresh`,
+  CORS con trim y HSTS en producción.
+- Verificación de propiedad en conductores, vehículos, viajes y pasajeros (middleware `ownership`).
 - Roles: Administrador, Conductor, Pasajero, Entidad Externa.
 - Validación de entrada con Zod (schemas + middleware).
 - Catálogos dinámicos desde BD: estados de vehículo, conductor, viaje y tipos de documento.
@@ -409,17 +471,19 @@ El pipeline ejecuta migraciones (estructura + catálogos) automáticamente antes
 - Logout con reemplazo de historial (evita volver atrás con el navegador).
 - Dashboard modular con componentes separados por rol.
 - API REST documentada con todos los endpoints.
+- WebSocket autenticado en `/ws` con salas autorizadas por propiedad real en BD.
+- Difusión en tiempo real de la ubicación reportada por conductores (`evento ubicacion`).
+- Búsqueda de rutas cercanas con PostGIS cuando está disponible y fallback real en JavaScript.
+- Notificaciones internas persistentes con eventos reales de viajes y difusión por WebSocket.
 
 ### 🚧 En desarrollo
 
-- PostGIS y geometrías espaciales (polígonos de comunas/barrios, rutas LINESTRING, vehículos POINT).
-- Endpoints de geolocalización en tiempo real (WebSockets).
+- Geometrías espaciales de comunas/barrios y puntos de vehículos en PostGIS (requiere decisión de infraestructura; no se ejecuta contra producción).
 
 ### 📌 Pendiente
 
-- Seguimiento GPS en tiempo real.
-- Estado de buses en tiempo real.
-- Notificaciones automáticas.
+- Push del sistema operativo / correo de notificaciones: requiere proveedor y credenciales externas; no se simula.
+- Habilitar PostGIS en la BD de destino si se quiere el motor `postgis`; sin él funciona el motor `javascript`.
 
 ---
 
@@ -442,10 +506,23 @@ El pipeline ejecuta migraciones (estructura + catálogos) automáticamente antes
 
 ---
 
+## 🧪 Evidencia de cierre (Sprint 4)
+
+- [x] `npm test` → 35 pruebas, 35 correctas (incluye WebSocket, GPS, geobúsqueda y notificaciones).
+- [x] Commits locales de tiempo real/geoespacial y notificaciones sin push (restricción vigente).
+- [x] `git push origin main` desde `rutago-backend` (commits `9c6f292`, `e9dd736`, docs finales).
+- [x] `GET https://rutago-backend-a303.onrender.com/api/ping` → 200.
+- [ ] Verificación manual en vivo de los 4 checks de Fase 2: bloqueada porque el dominio del frontend está vencido.
+
+> Seguridad operativa: el `.env` real revisado contiene credenciales que deben considerarse
+> expuestas. Rotarlas de forma coordinada sin publicar valores.
+
+---
+
 <a id="enlaces"></a>
 
 ## 🔗 Enlaces
 
-[Frontend](https://github.com/seminario-actualizacion-1/rutago-frontend)
+[SPRINTS.md](SPRINTS.md) · [Frontend](https://github.com/Ruta-Go/rutago-frontend) · [Móvil](https://github.com/Ruta-Go/rutago-mobile) · [Trello](https://trello.com/b/zR4MFcBH)
 
 

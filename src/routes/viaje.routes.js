@@ -3,6 +3,7 @@ const router = express.Router();
 const viajeController = require("../controllers/viaje.controller");
 const authMiddleware = require("../middlewares/auth.middleware");
 const roleMiddleware = require("../middlewares/role.middleware");
+const ownership = require("../middlewares/ownership.middleware");
 const { validarSchema } = require("../middlewares/validator.middleware");
 const viajeSchema = require("../schemas/viaje.schema");
 
@@ -53,7 +54,7 @@ router.get(
   "/",
   authMiddleware.verificarToken,
   roleMiddleware.esAdministrador,
-  validarSchema(require("../schemas/paginacion.schema").paginacion, "query"),
+  validarSchema(viajeSchema.listar, "query"),
   viajeController.obtenerTodos,
 );
 
@@ -91,6 +92,7 @@ router.get(
 router.post(
   "/",
   authMiddleware.verificarToken,
+  roleMiddleware.esPasajeroOAdmin,
   validarSchema(viajeSchema.crear),
   viajeController.crearViaje,
 );
@@ -184,7 +186,12 @@ router.get(
   viajeController.obtenerDisponiblesPasajero,
 );
 
-router.get("/:id", authMiddleware.verificarToken, viajeController.obtenerPorId);
+router.get(
+  "/:id",
+  authMiddleware.verificarToken,
+  ownership.viajeVisible,
+  viajeController.obtenerPorId,
+);
 
 /**
  * @swagger
@@ -298,6 +305,7 @@ router.patch(
   "/:id/aceptar",
   authMiddleware.verificarToken,
   roleMiddleware.esConductor,
+  validarSchema(viajeSchema.aceptar),
   viajeController.aceptarViaje,
 );
 
@@ -330,6 +338,7 @@ router.patch(
   "/:id/iniciar",
   authMiddleware.verificarToken,
   roleMiddleware.esConductorOAdmin,
+  ownership.viajeDelConductor,
   viajeController.iniciarViaje,
 );
 
@@ -362,6 +371,7 @@ router.patch(
   "/:id/finalizar",
   authMiddleware.verificarToken,
   roleMiddleware.esConductorOAdmin,
+  ownership.viajeDelConductor,
   viajeController.finalizarViaje,
 );
 
@@ -394,6 +404,7 @@ router.patch(
   "/:id/cancelar",
   authMiddleware.verificarToken,
   roleMiddleware.esPasajeroOConductorOAdmin,
+  ownership.viajeCancelable,
   viajeController.cancelarViaje,
 );
 

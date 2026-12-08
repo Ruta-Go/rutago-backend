@@ -106,6 +106,74 @@ router.get(
  *       404:
  *         description: Ruta no encontrada
  */
+/**
+ * @swagger
+ * /api/rutas/cercanas:
+ *   post:
+ *     summary: Rutas cercanas a una coordenada (PostGIS o cálculo local)
+ *     tags: [Rutas]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [latitud, longitud]
+ *             properties:
+ *               latitud:
+ *                 type: number
+ *               longitud:
+ *                 type: number
+ *               radioMetros:
+ *                 type: number
+ *               limite:
+ *                 type: integer
+ *     responses:
+ *       200:
+ *         description: Rutas ordenadas por distancia real
+ *       400:
+ *         description: Coordenadas inválidas
+ */
+router.post(
+  "/cercanas",
+  authMiddleware.verificarToken,
+  validarSchema(rutaSchema.cercanas),
+  rutaController.obtenerCercanas,
+);
+
+/**
+ * @swagger
+ * /api/rutas/por-paradas:
+ *   get:
+ *     summary: Rutas que pasan por dos barrios (o la Universidad del Pacífico)
+ *     tags: [Rutas]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: origen
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: destino
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Recorridos disponibles en ambos sentidos
+ *       400:
+ *         description: Paradas inválidas
+ */
+router.get(
+  "/por-paradas",
+  authMiddleware.verificarToken,
+  rutaController.buscarPorParadas,
+);
+
 router.get("/:id", authMiddleware.verificarToken, rutaController.obtenerPorId);
 
 /**

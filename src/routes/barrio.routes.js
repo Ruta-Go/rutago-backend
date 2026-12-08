@@ -50,7 +50,7 @@ const barrioSchema = require("../schemas/barrio.schema");
 router.get(
   "/",
   authMiddleware.verificarToken,
-  validarSchema(require("../schemas/paginacion.schema").paginacion, "query"),
+  validarSchema(barrioSchema.listar, "query"),
   barrioController.obtenerTodos,
 );
 
