@@ -14,6 +14,16 @@ const injectar = (ruta, exports) => {
 
 const publicaciones = [];
 const guardadas = [];
+const pushes = [];
+let pushFalla = false;
+
+injectar("../src/services/pushToken.service", {
+  enviarAUsuario: async (usuarioId, contenido) => {
+    pushes.push({ usuarioId, contenido });
+    if (pushFalla) throw new Error("EXPO_PUSH_HTTP_500");
+    return { enviados: 1, desactivados: 0 };
+  },
+});
 
 injectar("../src/services/tiempo-real.service", {
   publicarAUsuario: (usuarioId, tipo, payload) => {
@@ -34,6 +44,12 @@ injectar("../src/repositories/notificacion.repository", {
     };
     guardadas.push(notificacion);
     return notificacion;
+  },
+  listarPorUsuarioPaginado: async (usuarioId, soloNoLeidas, limit, offset) => {
+    const propias = guardadas.filter(
+      (n) => n.usuarioId === Number(usuarioId) && (!soloNoLeidas || !n.leida),
+    );
+    return { count: propias.length, rows: propias.slice(offset, offset + limit) };
   },
   listarPorUsuario: async (usuarioId, soloNoLeidas) =>
     guardadas.filter(
@@ -141,4 +157,81 @@ test("un pasajero nuevo avisa únicamente al conductor del viaje", async () => {
   assert.equal(creadas.length, 1);
   assert.equal(creadas[0].usuarioId, 2);
   assert.equal(creadas[0].tipo, "viaje_pasajero");
+});
+
+test("con el viaje anterior también avisa a quien dejó de participar", async () => {
+  const anterior = {
+    id: 12,
+    conductor: { usuario: { id: 2 } },
+    pasajeros: [{ pasajero: { usuario: { id: 7 } } }],
+  };
+  const actual = { id: 12, conductor: null, pasajeros: anterior.pasajeros };
+
+  const creadas = await notificacionService.notificarCambioEstadoViaje(actual, 5, 99, anterior);
+
+  assert.deepEqual(creadas.map((n) => n.usuarioId).sort(), [2, 7]);
+});
+
+test("crear envía el push con el viaje para que el celular abra su detalle", async () => {
+  pushes.length = 0;
+
+  const creada = await notificacionService.crear({
+    usuarioId: 8,
+    viajeId: 15,
+    tipo: "viaje_pasajero",
+    titulo: "Nuevo pasajero en tu viaje",
+    mensaje: "Un pasajero se unió a tu viaje.",
+  });
+
+  assert.deepEqual(pushes, [
+    {
+      usuarioId: 8,
+      contenido: {
+        titulo: "Nuevo pasajero en tu viaje",
+        mensaje: "Un pasajero se unió a tu viaje.",
+        datos: { notificacionId: creada.id, viajeId: 15, tipo: "viaje_pasajero" },
+      },
+    },
+  ]);
+});
+
+test("crear guarda la notificación aunque falle el envío push", async () => {
+  pushes.length = 0;
+  pushFalla = true;
+  const avisos = [];
+  const avisoOriginal = console.warn;
+  console.warn = (...args) => avisos.push(args.join(" "));
+
+  try {
+    const creada = await notificacionService.crear({
+      usuarioId: 9,
+      tipo: "general",
+      titulo: "Aviso",
+      mensaje: "Mensaje de prueba.",
+    });
+    await new Promise((resolver) => setImmediate(resolver));
+
+    assert.equal(creada.usuarioId, 9);
+    assert.equal(pushes.length, 1);
+    assert.ok(avisos.some((aviso) => aviso.includes("no se pudo enviar el push")));
+  } finally {
+    console.warn = avisoOriginal;
+    pushFalla = false;
+  }
+});
+
+test("las notificaciones se pueden pedir por páginas", async () => {
+  const usuarioId = 9090;
+  for (let i = 0; i < 3; i += 1) {
+    await notificacionService.crear({ usuarioId, tipo: "general", titulo: `Aviso ${i}`, mensaje: "Mensaje" });
+  }
+
+  const primera = await notificacionService.listarPaginado(usuarioId, false, 1, "2");
+  assert.equal(primera.data.length, 2);
+  assert.equal(primera.paginacion.totalRegistros, 3);
+  assert.equal(primera.paginacion.tienePaginaSiguiente, true);
+
+  const segunda = await notificacionService.listarPaginado(usuarioId, false, 2, "2");
+  assert.equal(segunda.data.length, 1);
+  assert.equal(segunda.paginacion.tienePaginaSiguiente, false);
 });

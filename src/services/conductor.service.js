@@ -1,12 +1,12 @@
 const conductorRepository = require("../repositories/conductor.repository");
 const usuarioRepository = require("../repositories/usuario.repository");
+const usuarioService = require("./usuario.service");
 const viajeRepository = require("../repositories/viaje.repository");
 const { ROLES } = require("../config/roles");
 const {
   formatearRespuestaPaginada,
   calcularOffset,
 } = require("../helpers/paginacion.helper");
-const { encriptar } = require("../helpers/encriptarPassword");
 const { ESTADOS_CONDUCTOR, ESTADOS_VIAJE } = require("../config/estados");
 
 const ESTADOS_VALIDOS = Object.values(ESTADOS_CONDUCTOR);
@@ -132,28 +132,16 @@ exports.eliminar = async (id) => {
   return await conductorRepository.eliminar(id);
 };
 
-exports.crearConUsuario = async (datos) => {
-  const { datosUsuario, datosPerfil } = datos;
-
-  const usuarioExiste = await usuarioRepository.buscarPorCorreo(
-    datosUsuario.correo,
-  );
-  if (usuarioExiste) throw new Error("EL_CORREO_YA_EXISTE");
-
-  const contrasenaEncriptada = await encriptar(datosUsuario.contrasena);
-  const nuevoUsuario = await usuarioRepository.guardarUsuario({
-    nombres: datosUsuario.nombres,
-    apellidos: datosUsuario.apellidos,
-    correo: datosUsuario.correo,
-    contrasena: contrasenaEncriptada,
-    rolId: ROLES.CONDUCTOR,
+exports.crearConUsuario = async ({ datosUsuario, datosPerfil }) =>
+  usuarioRepository.enTransaccion(async (transaction) => {
+    const nuevoUsuario = await usuarioService.crearConRol(datosUsuario, ROLES.CONDUCTOR, { transaction });
+    const conductor = await conductorRepository.crear(
+      {
+        usuarioId: nuevoUsuario.id,
+        licenciaConducir: datosPerfil.licenciaConducir,
+        estadoId: datosPerfil.estadoId || ESTADOS_CONDUCTOR.DISPONIBLE,
+      },
+      { transaction },
+    );
+    return { usuario: nuevoUsuario, conductor };
   });
-
-  const conductor = await conductorRepository.crear({
-    usuarioId: nuevoUsuario.id,
-    licenciaConducir: datosPerfil.licenciaConducir,
-    estadoId: datosPerfil.estadoId || ESTADOS_CONDUCTOR.DISPONIBLE,
-  });
-
-  return { usuario: nuevoUsuario, conductor };
-};

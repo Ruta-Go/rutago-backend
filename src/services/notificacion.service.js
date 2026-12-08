@@ -3,7 +3,12 @@
 const notificacionRepository = require("../repositories/notificacion.repository");
 const notificacionDto = require("../dtos/notificacion.dto");
 const tiempoReal = require("../services/tiempo-real.service");
+const pushTokenService = require("../services/pushToken.service");
 const { ESTADOS_VIAJE } = require("../config/estados");
+const {
+  calcularOffset,
+  formatearRespuestaPaginada,
+} = require("../helpers/paginacion.helper");
 
 const MENSAJES_ESTADO = {
   [ESTADOS_VIAJE.BUSCANDO]: "El viaje vuelve a estar disponible.",
@@ -21,6 +26,19 @@ const difundir = (usuarioId, tipo, payload) => {
   }
 };
 
+// No se espera a Expo: la respuesta al cliente no depende del envío push.
+const enviarPush = (dto) => {
+  pushTokenService
+    .enviarAUsuario(dto.usuarioId, {
+      titulo: dto.titulo,
+      mensaje: dto.mensaje,
+      datos: { notificacionId: dto.id, viajeId: dto.viajeId, tipo: dto.tipo },
+    })
+    .catch((error) => {
+      console.warn("[notificaciones] no se pudo enviar el push:", error.message);
+    });
+};
+
 const serializarDatos = (datos) =>
   datos === undefined || datos === null ? null : JSON.stringify(datos);
 
@@ -36,6 +54,7 @@ exports.crear = async (datos) => {
   });
   const dto = notificacionDto.RespuestaNotificacionDto(notificacion);
   difundir(notificacion.usuarioId, "notificacion", dto);
+  enviarPush(dto);
   return dto;
 };
 
@@ -45,6 +64,27 @@ exports.listar = async (usuarioId, soloNoLeidas = false) => {
     soloNoLeidas,
   );
   return notificaciones.map(notificacionDto.RespuestaNotificacionDto);
+};
+
+exports.listarPaginado = async (
+  usuarioId,
+  soloNoLeidas,
+  paginaActual = 1,
+  registrosPorPagina = 20,
+) => {
+  const limite = Math.max(1, parseInt(registrosPorPagina, 10) || 20);
+  const { count, rows } = await notificacionRepository.listarPorUsuarioPaginado(
+    usuarioId,
+    soloNoLeidas,
+    limite,
+    calcularOffset(paginaActual, limite),
+  );
+  return formatearRespuestaPaginada(
+    rows.map(notificacionDto.RespuestaNotificacionDto),
+    count,
+    paginaActual,
+    limite,
+  );
 };
 
 exports.contarNoLeidas = async (usuarioId) =>
@@ -86,12 +126,19 @@ exports.notificarCambioEstadoViaje = async (
   viaje,
   estadoId,
   actorUsuarioId = null,
+  viajeAnterior = null,
 ) => {
   const mensaje = MENSAJES_ESTADO[Number(estadoId)];
   if (!mensaje || !viaje?.id) return [];
 
+  // El viaje anterior trae a quien deja de participar (p. ej. el conductor al finalizar).
+  const destinatarios = new Set([
+    ...destinatariosDelViaje(viajeAnterior),
+    ...destinatariosDelViaje(viaje),
+  ]);
+
   const creadas = [];
-  for (const usuarioId of destinatariosDelViaje(viaje)) {
+  for (const usuarioId of destinatarios) {
     if (actorUsuarioId && usuarioId === Number(actorUsuarioId)) continue;
     creadas.push(
       await exports.crear({

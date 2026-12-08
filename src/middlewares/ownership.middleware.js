@@ -8,14 +8,15 @@ const {
 } = require("../models");
 const { ROLES } = require("../config/roles");
 const { ESTADOS_VIAJE } = require("../config/estados");
+const { responderError } = require("./error.middleware");
 
 const esAdmin = (req) => req.usuario?.rolId === ROLES.ADMIN;
 
 const denegar = (res, mensaje = "No tienes permiso sobre este recurso.") =>
-  res.status(403).json({ success: false, message: mensaje });
+  responderError(res, 403, mensaje);
 
 const noEncontrado = (res, mensaje = "Recurso no encontrado.") =>
-  res.status(404).json({ success: false, message: mensaje });
+  responderError(res, 404, mensaje);
 
 const conductorDe = (usuarioId) => Conductor.findOne({ where: { usuarioId } });
 const entidadDe = (usuarioId) => Entidad.findOne({ where: { usuarioId } });
@@ -113,6 +114,39 @@ exports.viajeDelConductor = async (req, res, next) => {
   return next();
 };
 
+const ESTADOS_ABIERTOS_A_PASAJEROS = [ESTADOS_VIAJE.BUSCANDO, ESTADOS_VIAJE.ACEPTADO];
+
+/**
+ * Cada rol ve sus viajes y los que todavía puede tomar; el resto responde 404
+ * para no revelar que el viaje existe.
+ */
+exports.viajeVisible = async (req, res, next) => {
+  if (esAdmin(req)) return next();
+
+  const noVisible = () => noEncontrado(res, "Viaje no encontrado");
+  const viaje = await Viaje.findByPk(req.params.id, {
+    attributes: ["id", "estadoId", "conductorId"],
+  });
+  if (!viaje) return noVisible();
+
+  if (req.usuario?.rolId === ROLES.CONDUCTOR) {
+    if (viaje.estadoId === ESTADOS_VIAJE.BUSCANDO) return next();
+    const conductor = await conductorDe(req.usuario.id);
+    return conductor && viaje.conductorId === conductor.id ? next() : noVisible();
+  }
+
+  if (req.usuario?.rolId === ROLES.PASAJERO) {
+    if (ESTADOS_ABIERTOS_A_PASAJEROS.includes(viaje.estadoId)) return next();
+    const pasajero = await pasajeroDe(req.usuario.id);
+    const inscrito =
+      pasajero &&
+      (await ViajePasajero.findOne({ where: { viajeId: viaje.id, pasajeroId: pasajero.id } }));
+    return inscrito ? next() : noVisible();
+  }
+
+  return noVisible();
+};
+
 exports.viajeCancelable = async (req, res, next) => {
   if (esAdmin(req)) return next();
 
@@ -124,15 +158,7 @@ exports.viajeCancelable = async (req, res, next) => {
   }
 
   if (req.usuario?.rolId === ROLES.PASAJERO) {
-    const pasajero = await pasajeroDe(req.usuario.id);
-    if (!pasajero) return noEncontrado(res, "No tienes perfil de pasajero.");
-    const inscripcion = await ViajePasajero.findOne({
-      where: { viajeId: req.params.id, pasajeroId: pasajero.id },
-    });
-    if (!inscripcion) {
-      return denegar(res, "No estás inscrito en ese viaje.");
-    }
-    return next();
+    return denegar(res, "Como pasajero puedes salir del viaje, pero no cancelarlo.");
   }
 
   return denegar(res);

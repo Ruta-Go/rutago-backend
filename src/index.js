@@ -38,6 +38,8 @@ const authLimiter = rateLimit({
   message: {
     success: false,
     message: "Demasiadas solicitudes, intente de nuevo más tarde",
+    statusCode: 429,
+    error: "Too Many Requests",
   },
 });
 

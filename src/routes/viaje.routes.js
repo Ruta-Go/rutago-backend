@@ -54,7 +54,7 @@ router.get(
   "/",
   authMiddleware.verificarToken,
   roleMiddleware.esAdministrador,
-  validarSchema(require("../schemas/paginacion.schema").paginacion, "query"),
+  validarSchema(viajeSchema.listar, "query"),
   viajeController.obtenerTodos,
 );
 
@@ -186,7 +186,12 @@ router.get(
   viajeController.obtenerDisponiblesPasajero,
 );
 
-router.get("/:id", authMiddleware.verificarToken, viajeController.obtenerPorId);
+router.get(
+  "/:id",
+  authMiddleware.verificarToken,
+  ownership.viajeVisible,
+  viajeController.obtenerPorId,
+);
 
 /**
  * @swagger

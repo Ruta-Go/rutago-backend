@@ -47,7 +47,14 @@ const calcularOffset = (paginaActual, registrosPorPagina) => {
   return (paginaActualNormalizada - 1) * registrosPorPaginaNormalizados;
 };
 
+/** Solo deja ordenar por columnas que existen en el modelo; otra cosa es un error del cliente. */
+const columnaDeOrden = (Modelo, sortBy) => {
+  if (!Modelo.getAttributes()[sortBy]) throw new Error("ORDEN_NO_VALIDO");
+  return sortBy;
+};
+
 module.exports = {
   formatearRespuestaPaginada,
   calcularOffset,
+  columnaDeOrden,
 };

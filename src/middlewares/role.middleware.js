@@ -1,116 +1,30 @@
-const { ROLES } = require("../config/roles");
+const { ROLES, NOMBRES_ROL } = require("../config/roles");
+const { responderError } = require("./error.middleware");
 
-exports.esAdministrador = (req, res, next) => {
-  if (req.usuario && req.usuario.rolId === ROLES.ADMIN) {
-    next();
-  } else {
-    return res
-      .status(403)
-      .json({ success: false, message: "Requiere permisos de administrador." });
-  }
+const enumerar = (nombres) =>
+  nombres.length > 1
+    ? `${nombres.slice(0, -1).join(", ")} o ${nombres.at(-1)}`
+    : nombres[0];
+
+/** Deja pasar solo a los roles indicados; el mensaje se arma en el mismo orden. */
+const permitirRoles = (...roles) => {
+  const mensaje = `Requiere permisos de ${enumerar(
+    roles.map((rol) => NOMBRES_ROL[rol].toLowerCase()),
+  )}.`;
+
+  return (req, res, next) => {
+    if (req.usuario && roles.includes(req.usuario.rolId)) return next();
+    return responderError(res, 403, mensaje);
+  };
 };
 
-exports.esConductor = (req, res, next) => {
-  if (req.usuario && req.usuario.rolId === ROLES.CONDUCTOR) {
-    next();
-  } else {
-    return res
-      .status(403)
-      .json({ success: false, message: "Requiere permisos de conductor." });
-  }
-};
-
-exports.esPasajero = (req, res, next) => {
-  if (req.usuario && req.usuario.rolId === ROLES.PASAJERO) {
-    next();
-  } else {
-    return res
-      .status(403)
-      .json({ success: false, message: "Requiere permisos de pasajero." });
-  }
-};
-
-exports.esEntidad = (req, res, next) => {
-  if (req.usuario && req.usuario.rolId === ROLES.ENTIDAD) {
-    next();
-  } else {
-    return res.status(403).json({
-      success: false,
-      message: "Requiere permisos de entidad externa.",
-    });
-  }
-};
-
-exports.esConductorOAdmin = (req, res, next) => {
-  if (
-    req.usuario &&
-    (req.usuario.rolId === ROLES.ADMIN || req.usuario.rolId === ROLES.CONDUCTOR)
-  ) {
-    next();
-  } else {
-    return res.status(403).json({
-      success: false,
-      message: "Requiere permisos de conductor o administrador.",
-    });
-  }
-};
-
-exports.esAdminOEntidad = (req, res, next) => {
-  if (
-    req.usuario &&
-    (req.usuario.rolId === ROLES.ADMIN || req.usuario.rolId === ROLES.ENTIDAD)
-  ) {
-    next();
-  } else {
-    return res.status(403).json({
-      success: false,
-      message: "Requiere permisos de administrador o entidad externa.",
-    });
-  }
-};
-
-exports.esPasajeroOAdmin = (req, res, next) => {
-  if (
-    req.usuario &&
-    (req.usuario.rolId === ROLES.ADMIN || req.usuario.rolId === ROLES.PASAJERO)
-  ) {
-    next();
-  } else {
-    return res.status(403).json({
-      success: false,
-      message: "Requiere permisos de pasajero o administrador.",
-    });
-  }
-};
-
-exports.esAdminOEntidadOConductor = (req, res, next) => {
-  if (
-    req.usuario &&
-    (req.usuario.rolId === ROLES.ADMIN ||
-      req.usuario.rolId === ROLES.ENTIDAD ||
-      req.usuario.rolId === ROLES.CONDUCTOR)
-  ) {
-    next();
-  } else {
-    return res.status(403).json({
-      success: false,
-      message: "Requiere permisos de administrador, entidad o conductor.",
-    });
-  }
-};
-
-exports.esPasajeroOConductorOAdmin = (req, res, next) => {
-  if (
-    req.usuario &&
-    (req.usuario.rolId === ROLES.ADMIN ||
-      req.usuario.rolId === ROLES.CONDUCTOR ||
-      req.usuario.rolId === ROLES.PASAJERO)
-  ) {
-    next();
-  } else {
-    return res.status(403).json({
-      success: false,
-      message: "Requiere permisos de pasajero, conductor o administrador.",
-    });
-  }
-};
+exports.permitirRoles = permitirRoles;
+exports.esAdministrador = permitirRoles(ROLES.ADMIN);
+exports.esConductor = permitirRoles(ROLES.CONDUCTOR);
+exports.esPasajero = permitirRoles(ROLES.PASAJERO);
+exports.esEntidad = permitirRoles(ROLES.ENTIDAD);
+exports.esConductorOAdmin = permitirRoles(ROLES.CONDUCTOR, ROLES.ADMIN);
+exports.esAdminOEntidad = permitirRoles(ROLES.ADMIN, ROLES.ENTIDAD);
+exports.esPasajeroOAdmin = permitirRoles(ROLES.PASAJERO, ROLES.ADMIN);
+exports.esAdminOEntidadOConductor = permitirRoles(ROLES.ADMIN, ROLES.ENTIDAD, ROLES.CONDUCTOR);
+exports.esPasajeroOConductorOAdmin = permitirRoles(ROLES.PASAJERO, ROLES.CONDUCTOR, ROLES.ADMIN);

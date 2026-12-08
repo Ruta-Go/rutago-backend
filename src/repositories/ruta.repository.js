@@ -1,5 +1,29 @@
 const { Op } = require("sequelize");
 const { Ruta, Comuna, Barrio, Horario } = require("../models");
+const { columnaDeOrden } = require("../helpers/paginacion.helper");
+
+/**
+ * La paginación con barrios (hasMany) arma una subconsulta que no ve las
+ * tablas unidas; por eso la búsqueda va aparte y la página filtra por id.
+ */
+const idsQueCoinciden = async (q) => {
+  const filas = await Ruta.findAll({
+    attributes: ["id"],
+    where: {
+      [Op.or]: [
+        { nombre: { [Op.iLike]: `%${q}%` } },
+        { "$origen.nombre$": { [Op.iLike]: `%${q}%` } },
+        { "$destino.nombre$": { [Op.iLike]: `%${q}%` } },
+      ],
+    },
+    include: [
+      { model: Comuna, as: "origen", attributes: [] },
+      { model: Comuna, as: "destino", attributes: [] },
+    ],
+    raw: true,
+  });
+  return filas.map((fila) => fila.id);
+};
 
 exports.obtenerTodasConPaginacion = async (
   limit,
@@ -9,13 +33,7 @@ exports.obtenerTodasConPaginacion = async (
   sortOrder = "ASC",
 ) => {
   const where = {};
-  if (q) {
-    where[Op.or] = [
-      { nombre: { [Op.like]: `%${q}%` } },
-      { "$origen.nombre$": { [Op.like]: `%${q}%` } },
-      { "$destino.nombre$": { [Op.like]: `%${q}%` } },
-    ];
-  }
+  if (q) where.id = { [Op.in]: await idsQueCoinciden(q) };
   return await Ruta.findAndCountAll({
     where,
     include: [
@@ -29,7 +47,7 @@ exports.obtenerTodasConPaginacion = async (
     ],
     limit,
     offset,
-    order: [[sortBy, sortOrder]],
+    order: [[columnaDeOrden(Ruta, sortBy), sortOrder]],
     distinct: true,
   });
 };
@@ -85,7 +103,7 @@ exports.buscarPorDestino = async (destino) => {
     ],
     where: {
       "$destino.nombre$": {
-        [Op.like]: `%${destino}%`,
+        [Op.iLike]: `%${destino}%`,
       },
     },
   });

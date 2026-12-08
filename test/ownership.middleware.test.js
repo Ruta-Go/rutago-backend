@@ -2,6 +2,7 @@ require("./setup-env");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { ROLES } = require("../src/config/roles");
+const { ESTADOS_VIAJE } = require("../src/config/estados");
 
 const datos = {
   conductor: { id: 3, usuarioId: 7 },
@@ -33,8 +34,8 @@ require.cache[rutaModelos] = {
     },
     Entidad: falsoModelo(datos.entidad),
     Pasajero: falsoModelo({ id: 4, usuarioId: 7 }),
-    Viaje: falsoModelo(datos.viaje),
-    ViajePasajero: falsoModelo(datos.hayInscripcion),
+    Viaje: { findOne: async () => datos.viaje, findByPk: async () => datos.viaje },
+    ViajePasajero: { findOne: async () => datos.hayInscripcion },
     Vehiculo: falsoModelo(datos.vehiculo),
   },
 };
@@ -117,4 +118,77 @@ test("sólo el conductor asignado puede iniciar un viaje", async () => {
   });
   await ownership.viajeDelConductor(ctx.req, ctx.res, ctx.next);
   assert.equal(ctx.resultado.codigo, 403);
+});
+
+test("un pasajero no puede cancelar un viaje, aunque esté inscrito", async () => {
+  const ctx = crearContexto({
+    params: { id: "21" },
+    usuario: { id: 7, rolId: ROLES.PASAJERO },
+  });
+  await ownership.viajeCancelable(ctx.req, ctx.res, ctx.next);
+  assert.equal(ctx.resultado.codigo, 403);
+  assert.equal(ctx.resultado.siguiente, false);
+});
+
+test("el conductor asignado sí puede cancelar su viaje", async () => {
+  const ctx = crearContexto({
+    params: { id: "21" },
+    usuario: { id: 7, rolId: ROLES.CONDUCTOR },
+  });
+  await ownership.viajeCancelable(ctx.req, ctx.res, ctx.next);
+  assert.equal(ctx.resultado.siguiente, true);
+});
+
+const verDetalle = async (usuario, viaje, hayInscripcion = false) => {
+  const antes = { viaje: datos.viaje, hayInscripcion: datos.hayInscripcion };
+  datos.viaje = viaje;
+  datos.hayInscripcion = hayInscripcion;
+  try {
+    const ctx = crearContexto({ params: { id: "21" }, usuario });
+    await ownership.viajeVisible(ctx.req, ctx.res, ctx.next);
+    return ctx.resultado;
+  } finally {
+    Object.assign(datos, antes);
+  }
+};
+
+const conductor = { id: 7, rolId: ROLES.CONDUCTOR };
+const otroConductor = { id: 8, rolId: ROLES.CONDUCTOR };
+const pasajero = { id: 7, rolId: ROLES.PASAJERO };
+const viajeEnCurso = { id: 21, conductorId: 3, estadoId: ESTADOS_VIAJE.EN_CURSO };
+
+test("el detalle de viaje: el administrador ve cualquiera", async () => {
+  const r = await verDetalle({ id: 1, rolId: ROLES.ADMIN }, viajeEnCurso);
+  assert.equal(r.siguiente, true);
+});
+
+test("el detalle de viaje: el conductor asignado lo ve y otro conductor no", async () => {
+  assert.equal((await verDetalle(conductor, viajeEnCurso)).siguiente, true);
+  const r = await verDetalle(otroConductor, viajeEnCurso);
+  assert.equal(r.siguiente, false);
+  assert.equal(r.codigo, 404);
+});
+
+test("el detalle de viaje: un conductor ve los viajes buscando conductor", async () => {
+  const buscando = { id: 21, conductorId: null, estadoId: ESTADOS_VIAJE.BUSCANDO };
+  assert.equal((await verDetalle(otroConductor, buscando)).siguiente, true);
+});
+
+test("el detalle de viaje: el pasajero inscrito lo ve y uno ajeno no", async () => {
+  assert.equal((await verDetalle(pasajero, viajeEnCurso, true)).siguiente, true);
+  const r = await verDetalle(pasajero, viajeEnCurso, false);
+  assert.equal(r.siguiente, false);
+  assert.equal(r.codigo, 404);
+});
+
+test("el detalle de viaje: un pasajero ve los viajes a los que aún puede unirse", async () => {
+  for (const estadoId of [ESTADOS_VIAJE.BUSCANDO, ESTADOS_VIAJE.ACEPTADO]) {
+    const r = await verDetalle(pasajero, { id: 21, conductorId: 3, estadoId });
+    assert.equal(r.siguiente, true, `estado ${estadoId}`);
+  }
+});
+
+test("el detalle de viaje: una entidad o un viaje inexistente responden 404", async () => {
+  assert.equal((await verDetalle({ id: 9, rolId: ROLES.ENTIDAD }, viajeEnCurso)).codigo, 404);
+  assert.equal((await verDetalle(conductor, null)).codigo, 404);
 });
